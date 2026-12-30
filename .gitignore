@@ -1,0 +1,14 @@
+# Godot 4 generated caches & builds
+godot_project/.godot/
+builds/
+*.import
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Node / OS
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

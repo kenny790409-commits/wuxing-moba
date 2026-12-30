@@ -1,0 +1,84 @@
+{
+  "factions": [
+    {
+      "id": "metal_snowblade",
+      "cn_name": "金・雪劍宗",
+      "en_name": "Snowblade Peak",
+      "element": "金",
+      "region": "西方雪劍高峰",
+      "color": "#7be3ff",
+      "secondary_color": "#4a6b8a",
+      "description": "矗立著千年巨劍的極西雪峰，匯聚劍仙、玄鐵鍛師與極寒刺客。"
+    },
+    {
+      "id": "water_pagoda",
+      "cn_name": "水・青蓮水閣",
+      "en_name": "Azure Pagoda Lake",
+      "element": "水",
+      "region": "北方青蓮仙湖",
+      "color": "#29b6f6",
+      "secondary_color": "#01579b",
+      "description": "湖心寶塔矗立的北方仙境，擅長水墨法術、靈露治癒與迷霧身法。"
+    },
+    {
+      "id": "wood_worldtree",
+      "cn_name": "木・古樹靈森",
+      "en_name": "Worldtree Grove",
+      "element": "木",
+      "region": "東方世界巨樹",
+      "color": "#4caf50",
+      "secondary_color": "#1b5e20",
+      "description": "遮天蔽日的東方世界古樹，孕育樹靈、毒藥師、百花精靈與林間遊俠。"
+    },
+    {
+      "id": "fire_caldera",
+      "cn_name": "火・赤焰熔域",
+      "en_name": "Crimson Caldera",
+      "element": "火",
+      "region": "南方赤炎火山",
+      "color": "#ff5722",
+      "secondary_color": "#b71c1c",
+      "description": "熔岩奔流的南方火山地帶，盛產炎魔、火鳳法師、神爐鐵匠與火藥砲手。"
+    },
+    {
+      "id": "earth_pyramid",
+      "cn_name": "土・黃金古殿",
+      "en_name": "Golden Ziggurat",
+      "element": "土",
+      "region": "中央黃沙金殿",
+      "color": "#f9a825",
+      "secondary_color": "#5d4037",
+      "description": "大陸正中的古老階梯砂岩神殿，沉睡著沙皇、陶俑軍陣與流沙守護者。"
+    },
+    {
+      "id": "mortal_citadel",
+      "cn_name": "人・青瓦古城",
+      "en_name": "Jade-Tile Citadel",
+      "element": "人",
+      "region": "西南古城梯田",
+      "color": "#e91e63",
+      "secondary_color": "#37474f",
+      "description": "煙火鼎盛的西南青瓦皇城與稻田，臥虎藏龍——從御前侍衛到浣衣局總管皆為高手。"
+    },
+    {
+      "id": "abyss_maelstrom",
+      "cn_name": "溟・滄溟漩渦",
+      "en_name": "Abyssal Maelstrom",
+      "element": "溟",
+      "region": "東北無盡漩渦",
+      "color": "#00bcd4",
+      "secondary_color": "#1a237e",
+      "description": "東北狂暴海域的巨型漩渦，龍皇、幽靈艦隊、雷鯊與深海巨怪稱霸此地。"
+    },
+    {
+      "id": "celestial_mystic",
+      "cn_name": "玄・天機散修",
+      "en_name": "Celestial Wanderers",
+      "element": "玄",
+      "region": "雲海天機秘境",
+      "color": "#ab47bc",
+      "secondary_color": "#311b92",
+      "description": "超脫五行之外的符籙道君、陰陽雙子、機關偶童與天庭神將。"
+    }
+  ]
+}

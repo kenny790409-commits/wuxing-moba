@@ -1,0 +1,13 @@
+{
+  "name": "wuxing-moba-relay",
+  "version": "1.0.0",
+  "description": "Zero-dependency cross-platform WebSocket room relay server for WuXing Rift MOBA (Godot 4 Android APK + Web HTML5)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test_server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

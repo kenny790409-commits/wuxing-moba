@@ -122,45 +122,33 @@ func _on_death(killer: Node) -> void:
 	queue_free()
 
 
+var _mon_tex: Texture2D = null
+
+
 func _draw() -> void:
 	if not is_alive:
 		return
-	var col := Color(0.55, 0.62, 0.58)
-	var accent := Color(0.9, 0.9, 0.8)
-	match monster_kind:
-		"BLUE_BUFF":
-			col = Color(0.22, 0.66, 0.98)
-			accent = Color(0.75, 0.95, 1.0)
-		"RED_BUFF":
-			col = Color(0.94, 0.34, 0.20)
-			accent = Color(1.0, 0.86, 0.32)
-		"ELEMENTAL_DRAKE":
-			col = Color(0.18, 0.80, 0.62)
-			accent = Color(1.0, 0.92, 0.42)
-		"BARON_BEAST":
-			col = Color(0.58, 0.22, 0.86)
-			accent = Color(1.0, 0.42, 0.88)
+	if _mon_tex == null:
+		var m_map := {
+			"BLUE_BUFF": "res://assets/sprites/world/monster_blue_buff.png",
+			"RED_BUFF": "res://assets/sprites/world/monster_red_buff.png",
+			"WOLF_CAMP": "res://assets/sprites/world/monster_wolf.png",
+			"ELEMENTAL_DRAKE": "res://assets/sprites/world/monster_drake.png",
+			"BARON_BEAST": "res://assets/sprites/world/monster_baron.png",
+		}
+		var p: String = m_map.get(monster_kind, "res://assets/sprites/world/monster_wolf.png")
+		if ResourceLoader.exists(p):
+			_mon_tex = load(p)
 
-	if _hit_flash > 0.15:
-		col = col.lightened(0.4)
-
-	var r := collision_radius
-	var bob := sin(_pulse) * 3.0
-	draw_circle(Vector2(0, r * 0.4), r * 0.95, Color(0, 0, 0, 0.3))
-	draw_circle(Vector2(0, bob), r + 3.0, Color(0.1, 0.08, 0.14))
-	draw_circle(Vector2(0, bob), r, col)
-
-	# Stylized beast horns / wings / eyes
-	var left_horn := PackedVector2Array([Vector2(-r * 0.5, -r * 0.6 + bob), Vector2(-r * 0.9, -r * 1.25 + bob), Vector2(-r * 0.15, -r * 0.8 + bob)])
-	var right_horn := PackedVector2Array([Vector2(r * 0.5, -r * 0.6 + bob), Vector2(r * 0.9, -r * 1.25 + bob), Vector2(r * 0.15, -r * 0.8 + bob)])
-	draw_colored_polygon(left_horn, accent)
-	draw_colored_polygon(right_horn, accent)
-	draw_circle(Vector2(-r * 0.3, -r * 0.15 + bob), maxf(3.0, r * 0.14), accent)
-	draw_circle(Vector2(r * 0.3, -r * 0.15 + bob), maxf(3.0, r * 0.14), accent)
-
-	var bar_w := 100.0 if monster_kind in ["ELEMENTAL_DRAKE", "BARON_BEAST"] else 64.0
-	draw_health_bar(bar_w, 8.0, -r - 22.0)
+	var sz := 164.0 if monster_kind == "BARON_BEAST" else (148.0 if monster_kind == "ELEMENTAL_DRAKE" else (96.0 if monster_kind == "WOLF_CAMP" else 122.0))
+	var bob := sin(_pulse) * 5.0
+	var tint := Color(1.3, 1.3, 1.3, 1.0) if _hit_flash > 0.15 else Color(1, 1, 1, 1)
+	draw_circle(Vector2(0, 10), sz * 0.30, Color(0, 0, 0, 0.35))
+	if _mon_tex != null:
+		draw_texture_rect(_mon_tex, Rect2(-sz * 0.5, -sz + 20.0 + bob, sz, sz), false, tint)
+	var bar_w := 105.0 if monster_kind in ["ELEMENTAL_DRAKE", "BARON_BEAST"] else 74.0
+	draw_health_bar(bar_w, 8.0, -sz + 14.0 + bob)
 	var font := ThemeDB.fallback_font
 	if font:
-		draw_string(font, Vector2(-bar_w * 0.5, -r - 27.0), unit_name, HORIZONTAL_ALIGNMENT_CENTER, int(bar_w), 11, accent)
+		draw_string(font, Vector2(-bar_w * 0.5, -sz + 8.0 + bob), unit_name, HORIZONTAL_ALIGNMENT_CENTER, int(bar_w), 11, Color(1.0, 0.92, 0.55))
 	draw_floating_texts()

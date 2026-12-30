@@ -110,42 +110,37 @@ func _on_death(killer: Node) -> void:
 		queue_free()
 
 
+var _struct_tex: Texture2D = null
+
+
+func _load_struct_tex() -> void:
+	if _struct_tex != null:
+		return
+	var p := ""
+	if is_nexus:
+		p = "res://assets/sprites/world/nexus_blue.png" if team == GameConfig.TEAM_BLUE else "res://assets/sprites/world/nexus_red.png"
+	else:
+		p = "res://assets/sprites/world/turret_blue.png" if team == GameConfig.TEAM_BLUE else "res://assets/sprites/world/turret_red.png"
+	if ResourceLoader.exists(p):
+		_struct_tex = load(p)
+
+
 func _draw() -> void:
 	if not is_alive:
 		return
+	_load_struct_tex()
 	var base_col := Color(0.22, 0.56, 0.88) if team == GameConfig.TEAM_BLUE else Color(0.86, 0.26, 0.26)
-	var accent := Color(0.55, 0.92, 1.0) if team == GameConfig.TEAM_BLUE else Color(1.0, 0.72, 0.28)
-	if _hit_flash > 0.15:
-		base_col = base_col.lightened(0.35)
+	var tint := Color(1.3, 1.3, 1.3, 1.0) if _hit_flash > 0.15 else Color(1, 1, 1, 1)
 
-	# Attack range indicator ring when targeting
 	if not is_nexus:
-		var r_alpha := 0.22 if current_target != null else 0.08
-		draw_arc(Vector2.ZERO, attack_range, 0.0, TAU, 48, Color(base_col.r, base_col.g, base_col.b, r_alpha), 2.0)
+		var r_alpha := 0.28 if current_target != null else 0.08
+		draw_arc(Vector2.ZERO, attack_range, 0.0, TAU, 48, Color(base_col.r, base_col.g, base_col.b, r_alpha), 2.5)
 
-	if is_nexus:
-		# Five Elements Main Crystal Pagoda Base
-		draw_circle(Vector2(0, 12), 68.0, Color(0.1, 0.1, 0.15, 0.75))
-		draw_circle(Vector2(0, 8), 58.0, Color(0.75, 0.72, 0.65))
-		draw_circle(Vector2(0, 4), 44.0, base_col)
-		var pts := PackedVector2Array([Vector2(0, -56), Vector2(26, -12), Vector2(0, 18), Vector2(-26, -12)])
-		draw_colored_polygon(pts, accent)
-		draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.12, 0.1, 0.18), 3.0)
-		draw_health_bar(120.0, 11.0, -76.0)
-	else:
-		# East Asian Stone Pagoda Turret (matching concept art!)
-		draw_circle(Vector2(0, 16), 40.0, Color(0.08, 0.08, 0.12, 0.4))
-		draw_rect(Rect2(-24, -26, 48, 44), Color(0.66, 0.64, 0.58))
-		draw_rect(Rect2(-24, -26, 48, 44), Color(0.14, 0.12, 0.18), false, 3.0)
-		# Pagoda roof eaves
-		var roof := PackedVector2Array([Vector2(-34, -24), Vector2(34, -24), Vector2(22, -40), Vector2(-22, -40)])
-		draw_colored_polygon(roof, base_col)
-		draw_polyline(roof + PackedVector2Array([roof[0]]), Color(0.14, 0.12, 0.18), 2.5)
-		# Glowing elemental crystal top
-		draw_circle(Vector2(0, -50), 12.0, accent)
-		draw_circle(Vector2(0, -50), 6.0, Color(1, 1, 1, 0.9))
-		if current_target != null and is_instance_valid(current_target):
-			draw_line(Vector2(0, -50), current_target.global_position - global_position, Color(1.0, 0.25, 0.2, 0.45), 2.0)
-		draw_health_bar(80.0, 8.0, -72.0)
-
+	var sz := 176.0 if is_nexus else 136.0
+	draw_circle(Vector2(0, 10), 54.0 if is_nexus else 36.0, Color(0.05, 0.08, 0.12, 0.42))
+	if _struct_tex != null:
+		draw_texture_rect(_struct_tex, Rect2(-sz * 0.5, -sz + 26.0, sz, sz), false, tint)
+	if not is_nexus and current_target != null and is_instance_valid(current_target):
+		draw_line(Vector2(0, -92), current_target.global_position - global_position, Color(1.0, 0.28, 0.22, 0.55), 3.0)
+	draw_health_bar(120.0 if is_nexus else 82.0, 9.0, -142.0 if is_nexus else -114.0)
 	draw_floating_texts()

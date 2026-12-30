@@ -108,19 +108,23 @@ func _on_death(killer: Node) -> void:
 	queue_free()
 
 
+var _minion_tex: Texture2D = null
+
+
 func _draw() -> void:
 	if not is_alive:
 		return
-	var col := Color(0.24, 0.56, 0.92) if team == GameConfig.TEAM_BLUE else Color(0.88, 0.28, 0.28)
-	if _hit_flash > 0.15:
-		col = col.lightened(0.45)
-	var r := 12.0 if minion_type != "CANNON" else 17.0
-	var bob_y := -absf(sin(_bob)) * 3.0
-	# Cute pixel minion body with dark outline
-	draw_circle(Vector2(0, 6), r * 0.8, Color(0, 0, 0, 0.25))
-	draw_circle(Vector2(0, bob_y), r + 2.0, Color(0.12, 0.1, 0.16))
-	draw_circle(Vector2(0, bob_y), r, col)
-	# Mini helmet/hat accent
-	draw_circle(Vector2(0, bob_y - r * 0.5), r * 0.6, Color(0.95, 0.9, 0.78))
-	draw_health_bar(32.0, 4.0, -24.0)
+	if _minion_tex == null:
+		var t_str := "blue" if team == GameConfig.TEAM_BLUE else "red"
+		var p := "res://assets/sprites/world/minion_%s_%s.png" % [t_str, minion_type.to_lower()]
+		if ResourceLoader.exists(p):
+			_minion_tex = load(p)
+	var sz := 64.0 if minion_type == "CANNON" else 50.0
+	var bob_y := -absf(sin(_bob)) * 3.5
+	var flip := -1.0 if facing_dir.x < -0.1 else 1.0
+	var tint := Color(1.3, 1.3, 1.3, 1.0) if _hit_flash > 0.15 else Color(1, 1, 1, 1)
+	draw_circle(Vector2(0, 6), sz * 0.28, Color(0, 0, 0, 0.32))
+	if _minion_tex != null:
+		draw_texture_rect(_minion_tex, Rect2(-sz * 0.5 * flip, -sz + 14.0 + bob_y, sz * flip, sz), false, tint)
+	draw_health_bar(34.0, 4.5, -sz + 8.0)
 	draw_floating_texts()

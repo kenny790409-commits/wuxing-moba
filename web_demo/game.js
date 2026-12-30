@@ -1,17 +1,15 @@
 /**
- * 《五行靈域：百將亂鬥》 (WuXing Rift MOBA) — Live Playable HTML5 Canvas Engine
- * Directly loads the exact Godot 4 JSON datasets (200 heroes, 1,000 skills, 33 items),
- * 200 Q-chibi pixel sprites, and 9 flagship 4x4 animated sprite sheets!
- * Supports:
- *  - Standard 3-Lane Rift (with Blue/Red Buffs, Wolves, Elemental Drake, Baron & Smite [F])
- *  - ARAM Skybridge (Random hero from 200, 2 Rerolls + Bench, Healing Relics, fast pace)
- *  - 5v5 AI Bots (3 difficulties + Jungler AI)
- *  - Desktop (Right-click + WASD + QWER + F + B + P + G/V/Z/C Pings) & Mobile Virtual Twin-Stick
+ * 《五行靈域：百將亂鬥》 (WuXing Rift MOBA) — Visual Overhaul Engine v2
+ * Renders:
+ *  - Studio hand-painted 3-Lane Five-Elements Rift & ARAM Skybridge maps
+ *  - 24 real transparent studio pixel-art sprites for ALL Turrets, Nexuses, Minions, Jungle Bosses & Shrines
+ *  - All 200 HD Q-chibi heroes + 9 studio flagship 4x4 animated sprite sheets
+ *  - Particle FX system (spell trails, impact bursts, slash arcs, rune circles, gold pops)
+ *  - Authentic LoL HUD: segmented HP bars, bottom-right terrain minimap with camera viewport box, 6-slot item grid
  */
 (async function () {
   const FLAGSHIP_ANIM_IDS = new Set([1, 26, 51, 76, 101, 126, 151, 176, 200]);
 
-  // --- Load Real Project Data ---
   const [heroesRes, factionsRes, itemsRes] = await Promise.all([
     fetch("godot_project/data/heroes.json").then((r) => r.json()),
     fetch("godot_project/data/factions.json").then((r) => r.json()),
@@ -23,31 +21,51 @@
   const FACTIONS = factionsRes.factions;
   const ITEMS = itemsRes.items;
 
-  // Sprite & 4x4 Animation Sheet Cache
+  // --- Preload Studio Maps & World Entity Sprites ---
+  function loadImg(src) {
+    const im = new Image();
+    im.src = src;
+    return im;
+  }
+
+  const MAP_IMAGES = {
+    THREE_LANE: loadImg("godot_project/assets/maps/map_3lane_rift.jpg"),
+    ARAM: loadImg("godot_project/assets/maps/map_aram_bridge.jpg"),
+  };
+
+  const WORLD_SPRITES = {
+    turret_blue: loadImg("godot_project/assets/sprites/world/turret_blue.png"),
+    turret_red: loadImg("godot_project/assets/sprites/world/turret_red.png"),
+    nexus_blue: loadImg("godot_project/assets/sprites/world/nexus_blue.png"),
+    nexus_red: loadImg("godot_project/assets/sprites/world/nexus_red.png"),
+    minion_blue_melee: loadImg("godot_project/assets/sprites/world/minion_blue_melee.png"),
+    minion_blue_ranged: loadImg("godot_project/assets/sprites/world/minion_blue_ranged.png"),
+    minion_blue_cannon: loadImg("godot_project/assets/sprites/world/minion_blue_cannon.png"),
+    minion_red_melee: loadImg("godot_project/assets/sprites/world/minion_red_melee.png"),
+    minion_red_ranged: loadImg("godot_project/assets/sprites/world/minion_red_ranged.png"),
+    minion_red_cannon: loadImg("godot_project/assets/sprites/world/minion_red_cannon.png"),
+    shrine_lotus: loadImg("godot_project/assets/sprites/world/shrine_lotus.png"),
+    monster_blue_buff: loadImg("godot_project/assets/sprites/world/monster_blue_buff.png"),
+    monster_red_buff: loadImg("godot_project/assets/sprites/world/monster_red_buff.png"),
+    monster_wolf: loadImg("godot_project/assets/sprites/world/monster_wolf.png"),
+    monster_drake: loadImg("godot_project/assets/sprites/world/monster_drake.png"),
+    monster_baron: loadImg("godot_project/assets/sprites/world/monster_baron.png"),
+  };
+
   const spriteCache = new Map();
   const animSheetCache = new Map();
-
   function getHeroImg(id) {
-    if (!spriteCache.has(id)) {
-      const img = new Image();
-      img.src = `godot_project/assets/sprites/heroes/hero_${String(id).padStart(3, "0")}.png`;
-      spriteCache.set(id, img);
-    }
+    if (!spriteCache.has(id)) spriteCache.set(id, loadImg(`godot_project/assets/sprites/heroes/hero_${String(id).padStart(3, "0")}.png`));
     return spriteCache.get(id);
   }
   function getAnimSheet(id) {
     if (!FLAGSHIP_ANIM_IDS.has(id)) return null;
-    if (!animSheetCache.has(id)) {
-      const img = new Image();
-      img.src = `godot_project/assets/sprites/animations/hero_${String(id).padStart(3, "0")}_sheet.png`;
-      animSheetCache.set(id, img);
-    }
+    if (!animSheetCache.has(id)) animSheetCache.set(id, loadImg(`godot_project/assets/sprites/animations/hero_${String(id).padStart(3, "0")}_sheet.png`));
     return animSheetCache.get(id);
   }
 
-  // --- Procedural WebAudio Chime Synth (Zero external audio files!) ---
   let audioCtx = null;
-  function playTone(freq = 540, dur = 0.16, vol = 0.08) {
+  function playTone(freq = 540, dur = 0.16, vol = 0.07) {
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const osc = audioCtx.createOscillator();
@@ -56,15 +74,13 @@
       osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
       gain.gain.setValueAtTime(vol, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
     } catch (_) {}
   }
 
-  // --- Lobby State & UI ---
-  let selectedMode = "THREE_LANE"; // THREE_LANE | ARAM
+  // ==================== LOBBY UI ====================
+  let selectedMode = "THREE_LANE";
   let selectedHeroId = 1;
   let aramRerolls = 2;
   let aramBench = [];
@@ -81,16 +97,14 @@
 
   FACTIONS.forEach((f) => {
     const opt = document.createElement("option");
-    opt.value = f.id;
-    opt.textContent = f.cn_name;
-    elFac.appendChild(opt);
+    opt.value = f.id; opt.textContent = f.cn_name; elFac.appendChild(opt);
   });
 
   function showHeroDetails(id) {
     const h = HERO_BY_ID.get(id) || HEROES[0];
     document.getElementById("det-img").src = `godot_project/assets/sprites/heroes/hero_${String(h.id).padStart(3, "0")}.png`;
     document.getElementById("det-title").textContent = `#${String(h.id).padStart(3, "0")} ${h.title}・${h.cn_name}`;
-    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"}${FLAGSHIP_ANIM_IDS.has(h.id) ? " | ★ 4×4多幀動畫" : ""}`;
+    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"}${FLAGSHIP_ANIM_IDS.has(h.id) ? " | ★ 4×4精品動畫" : ""}`;
     document.getElementById("det-lore").textContent = h.lore;
     const skBox = document.getElementById("det-skills");
     skBox.innerHTML = "";
@@ -103,21 +117,14 @@
   }
 
   function renderHeroGrid() {
-    const fVal = elFac.value;
-    const rVal = elRole.value;
-    const q = elSearch.value.trim().toLowerCase();
+    const fVal = elFac.value, rVal = elRole.value, q = elSearch.value.trim().toLowerCase();
     elGrid.innerHTML = "";
-
     const filtered = HEROES.filter((h) => {
       if (fVal !== "ALL" && h.faction !== fVal) return false;
       if (rVal !== "ALL" && h.role !== rVal) return false;
-      if (q) {
-        const hay = `${h.id} ${h.cn_name} ${h.title} ${h.en_name} ${h.faction_cn}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !`${h.id} ${h.cn_name} ${h.title} ${h.en_name} ${h.faction_cn}`.toLowerCase().includes(q)) return false;
       return true;
     });
-
     const frag = document.createDocumentFragment();
     filtered.forEach((h) => {
       const card = document.createElement("div");
@@ -126,14 +133,11 @@
         <img loading="lazy" src="godot_project/assets/sprites/heroes/hero_${String(h.id).padStart(3, "0")}.png" alt="${h.cn_name}" />
         <div class="hname">${String(h.id).padStart(3, "0")} ${h.cn_name}</div>
         <div class="hrole">${h.role_cn}</div>
-        ${FLAGSHIP_ANIM_IDS.has(h.id) ? '<span class="badge-anim">★動畫</span>' : ""}
+        ${FLAGSHIP_ANIM_IDS.has(h.id) ? '<span class="badge-anim">★精品</span>' : ""}
       `;
       card.onclick = () => {
         showHeroDetails(h.id);
-        if (selectedMode !== "ARAM") {
-          selectedHeroId = h.id;
-          renderHeroGrid();
-        }
+        if (selectedMode !== "ARAM") { selectedHeroId = h.id; renderHeroGrid(); }
       };
       frag.appendChild(card);
     });
@@ -154,12 +158,8 @@
       b.style.fontSize = "11px";
       b.onclick = () => {
         const prev = selectedHeroId;
-        aramBench = aramBench.filter((x) => x !== hid);
-        aramBench.push(prev);
-        selectedHeroId = hid;
-        showHeroDetails(hid);
-        renderAramBench();
-        renderHeroGrid();
+        aramBench = aramBench.filter((x) => x !== hid); aramBench.push(prev);
+        selectedHeroId = hid; showHeroDetails(hid); renderAramBench(); renderHeroGrid();
       };
       elAramBench.appendChild(b);
     });
@@ -171,12 +171,10 @@
     document.getElementById("btn-mode-aram").className = mode === "ARAM" ? "aram-btn" : "";
     elAramBar.style.display = mode === "ARAM" ? "flex" : "none";
     if (mode === "ARAM") {
-      aramRerolls = 2;
-      aramBench = [];
+      aramRerolls = 2; aramBench = [];
       selectedHeroId = rollRandomHero(new Set());
       elRerollBtn.textContent = `🎲 ARAM 重骰（剩餘 ${aramRerolls} 次）`;
-      renderAramBench();
-      showHeroDetails(selectedHeroId);
+      renderAramBench(); showHeroDetails(selectedHeroId);
     }
     renderHeroGrid();
   }
@@ -185,18 +183,14 @@
   document.getElementById("btn-mode-aram").onclick = () => setMode("ARAM");
   elRerollBtn.onclick = () => {
     if (aramRerolls <= 0) return;
-    aramRerolls--;
-    aramBench.push(selectedHeroId);
+    aramRerolls--; aramBench.push(selectedHeroId);
     selectedHeroId = rollRandomHero(new Set([selectedHeroId, ...aramBench]));
     elRerollBtn.textContent = `🎲 ARAM 重骰（剩餘 ${aramRerolls} 次）`;
-    showHeroDetails(selectedHeroId);
-    renderAramBench();
-    renderHeroGrid();
+    showHeroDetails(selectedHeroId); renderAramBench(); renderHeroGrid();
   };
   elFac.onchange = renderHeroGrid;
   elRole.onchange = renderHeroGrid;
   elSearch.oninput = renderHeroGrid;
-
   showHeroDetails(selectedHeroId);
   renderHeroGrid();
 
@@ -212,13 +206,10 @@
   let lastTs = 0;
 
   const keysDown = new Set();
-  const mouse = { x: 0, y: 0, worldX: 0, worldY: 0 };
+  const mouse = { x: 0, y: 0 };
   let joyVec = { x: 0, y: 0 };
 
-  function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-  }
+  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
@@ -227,64 +218,61 @@
 
   function buildMapConfig(mode) {
     if (mode === "ARAM") {
-      const mid = [{ x: 480, y: 550 }, { x: 1150, y: 550 }, { x: 1800, y: 550 }, { x: 2450, y: 550 }, { x: 3120, y: 550 }];
+      // Aligned pixel-perfectly to 16:9 map_aram_bridge.jpg (scaled to 3600 x 2025; bridge deck y=700..1325)
+      const mid = [{ x: 420, y: 1012 }, { x: 1120, y: 1012 }, { x: 1800, y: 1012 }, { x: 2480, y: 1012 }, { x: 3180, y: 1012 }];
       return {
-        mode, w: 3600, h: 1100, minX: 120, maxX: 3480, minY: 260, maxY: 840,
-        blueSpawn: { x: 240, y: 550 }, redSpawn: { x: 3360, y: 550 },
+        mode, w: 3600, h: 2025, minX: 140, maxX: 3460, minY: 710, maxY: 1315,
+        blueSpawn: { x: 210, y: 1012 }, redSpawn: { x: 3390, y: 1012 },
         blueWps: { TOP: mid, MID: mid, BOT: mid, JUNGLE: mid },
         redWps: { TOP: [...mid].reverse(), MID: [...mid].reverse(), BOT: [...mid].reverse(), JUNGLE: [...mid].reverse() },
         towers: [
-          { team: 0, x: 460, y: 550, nexus: true, name: "藍方主堡水晶" },
-          { team: 0, x: 820, y: 440, nexus: false, name: "藍方內塔上" },
-          { team: 0, x: 820, y: 660, nexus: false, name: "藍方內塔下" },
-          { team: 0, x: 1300, y: 550, nexus: false, name: "藍方外塔" },
-          { team: 1, x: 3140, y: 550, nexus: true, name: "紅方主堡水晶" },
-          { team: 1, x: 2780, y: 440, nexus: false, name: "紅方內塔上" },
-          { team: 1, x: 2780, y: 660, nexus: false, name: "紅方內塔下" },
-          { team: 1, x: 2300, y: 550, nexus: false, name: "紅方外塔" },
+          { team: 0, x: 420, y: 1012, nexus: true, name: "藍方主堡水晶" },
+          { team: 0, x: 820, y: 840, nexus: false, name: "藍方內塔上" },
+          { team: 0, x: 820, y: 1185, nexus: false, name: "藍方內塔下" },
+          { team: 0, x: 1290, y: 1012, nexus: false, name: "藍方外塔" },
+          { team: 1, x: 3180, y: 1012, nexus: true, name: "紅方主堡水晶" },
+          { team: 1, x: 2780, y: 840, nexus: false, name: "紅方內塔上" },
+          { team: 1, x: 2780, y: 1185, nexus: false, name: "紅方內塔下" },
+          { team: 1, x: 2310, y: 1012, nexus: false, name: "紅方外塔" },
         ],
-        bushes: [{ x: 1420, y: 290, w: 240, h: 100 }, { x: 1940, y: 290, w: 240, h: 100 }, { x: 1650, y: 710, w: 300, h: 100 }],
         camps: [],
       };
     }
 
-    const top = [{ x: 420, y: 3200 }, { x: 420, y: 1800 }, { x: 480, y: 520 }, { x: 1800, y: 420 }, { x: 3450, y: 420 }, { x: 3640, y: 560 }];
-    const mid = [{ x: 850, y: 3350 }, { x: 1500, y: 2700 }, { x: 2100, y: 2100 }, { x: 2700, y: 1500 }, { x: 3350, y: 850 }, { x: 3640, y: 560 }];
-    const bot = [{ x: 1000, y: 3780 }, { x: 2400, y: 3780 }, { x: 3720, y: 3680 }, { x: 3780, y: 2400 }, { x: 3780, y: 1000 }, { x: 3640, y: 560 }];
+    // Aligned pixel-perfectly to 1:1 map_3lane_rift.jpg (4200 x 4200)
+    const top = [{ x: 399, y: 3100 }, { x: 399, y: 1512 }, { x: 450, y: 630 }, { x: 750, y: 395 }, { x: 1850, y: 395 }, { x: 3250, y: 420 }, { x: 3612, y: 588 }];
+    const mid = [{ x: 960, y: 3240 }, { x: 1659, y: 2541 }, { x: 2100, y: 2100 }, { x: 2541, y: 1659 }, { x: 3240, y: 960 }, { x: 3612, y: 588 }];
+    const bot = [{ x: 1180, y: 3843 }, { x: 2688, y: 3843 }, { x: 3560, y: 3760 }, { x: 3810, y: 3380 }, { x: 3822, y: 2150 }, { x: 3810, y: 1080 }, { x: 3612, y: 588 }];
     return {
-      mode, w: 4200, h: 4200, minX: 140, maxX: 4060, minY: 140, maxY: 4060,
-      blueSpawn: { x: 340, y: 3860 }, redSpawn: { x: 3860, y: 340 },
+      mode, w: 4200, h: 4200, minX: 160, maxX: 4040, minY: 160, maxY: 4040,
+      blueSpawn: { x: 280, y: 3920 }, redSpawn: { x: 3910, y: 330 },
       blueWps: { TOP: top, MID: mid, BOT: bot, JUNGLE: mid },
       redWps: { TOP: [...top].reverse(), MID: [...mid].reverse(), BOT: [...bot].reverse(), JUNGLE: [...mid].reverse() },
       towers: [
-        { team: 0, x: 560, y: 3640, nexus: true, name: "藍方主堡水晶" },
-        { team: 0, x: 420, y: 1450, nexus: false, name: "藍方上路外塔" },
-        { team: 0, x: 420, y: 2450, nexus: false, name: "藍方上路內塔" },
-        { team: 0, x: 1520, y: 2680, nexus: false, name: "藍方中路外塔" },
-        { team: 0, x: 1050, y: 3150, nexus: false, name: "藍方中路內塔" },
-        { team: 0, x: 2750, y: 3780, nexus: false, name: "藍方下路外塔" },
-        { team: 0, x: 1750, y: 3780, nexus: false, name: "藍方下路內塔" },
-        { team: 1, x: 3640, y: 560, nexus: true, name: "紅方主堡水晶" },
-        { team: 1, x: 1450, y: 420, nexus: false, name: "紅方上路外塔" },
-        { team: 1, x: 2450, y: 420, nexus: false, name: "紅方上路內塔" },
-        { team: 1, x: 2680, y: 1520, nexus: false, name: "紅方中路外塔" },
-        { team: 1, x: 3150, y: 1050, nexus: false, name: "紅方中路內塔" },
-        { team: 1, x: 3780, y: 2750, nexus: false, name: "紅方下路外塔" },
-        { team: 1, x: 3780, y: 1750, nexus: false, name: "紅方下路內塔" },
-      ],
-      bushes: [
-        { x: 1720, y: 1820, w: 160, h: 120 }, { x: 2320, y: 2260, w: 160, h: 120 },
-        { x: 540, y: 1000, w: 130, h: 180 }, { x: 3000, y: 3520, w: 180, h: 130 },
+        { team: 0, x: 525, y: 3675, nexus: true, name: "藍方主堡水晶" },
+        { team: 0, x: 399, y: 1512, nexus: false, name: "藍方上路外塔" },
+        { team: 0, x: 399, y: 2352, nexus: false, name: "藍方上路內塔" },
+        { team: 0, x: 1659, y: 2541, nexus: false, name: "藍方中路外塔" },
+        { team: 0, x: 1197, y: 3003, nexus: false, name: "藍方中路內塔" },
+        { team: 0, x: 2688, y: 3843, nexus: false, name: "藍方下路外塔" },
+        { team: 0, x: 1764, y: 3843, nexus: false, name: "藍方下路內塔" },
+        { team: 1, x: 3612, y: 588, nexus: true, name: "紅方主堡水晶" },
+        { team: 1, x: 1386, y: 378, nexus: false, name: "紅方上路外塔" },
+        { team: 1, x: 2310, y: 399, nexus: false, name: "紅方上路內塔" },
+        { team: 1, x: 2541, y: 1659, nexus: false, name: "紅方中路外塔" },
+        { team: 1, x: 2940, y: 1260, nexus: false, name: "紅方中路內塔" },
+        { team: 1, x: 3822, y: 2688, nexus: false, name: "紅方下路外塔" },
+        { team: 1, x: 3822, y: 1806, nexus: false, name: "紅方下路內塔" },
       ],
       camps: [
-        { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1150, y: 2150, init: 6, respawn: 90, hp: 1450, ad: 58, r: 34, gold: 110, xp: 180 },
-        { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2150, y: 3150, init: 6, respawn: 90, hp: 1450, ad: 64, r: 34, gold: 110, xp: 180 },
-        { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1180, y: 2950, init: 4, respawn: 60, hp: 780,  ad: 40, r: 24, gold: 75,  xp: 120 },
-        { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3050, y: 2050, init: 6, respawn: 90, hp: 1450, ad: 58, r: 34, gold: 110, xp: 180 },
-        { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2050, y: 1050, init: 6, respawn: 90, hp: 1450, ad: 64, r: 34, gold: 110, xp: 180 },
-        { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 3020, y: 1250, init: 4, respawn: 60, hp: 780,  ad: 40, r: 24, gold: 75,  xp: 120 },
-        { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2920, y: 2920, init: 22, respawn: 130, hp: 3600, ad: 95, r: 46, gold: 250, xp: 320 },
-        { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1280, y: 1280, init: 55, respawn: 180, hp: 6200, ad: 145, r: 54, gold: 400, xp: 480 },
+        { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1092, y: 2352, init: 6, respawn: 90, hp: 1450, ad: 58, r: 42, gold: 110, xp: 180 },
+        { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2142, y: 3108, init: 6, respawn: 90, hp: 1450, ad: 64, r: 42, gold: 110, xp: 180 },
+        { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1638, y: 3276, init: 4, respawn: 60, hp: 780,  ad: 40, r: 32, gold: 75,  xp: 120 },
+        { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3066, y: 1890, init: 6, respawn: 90, hp: 1450, ad: 58, r: 42, gold: 110, xp: 180 },
+        { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2016, y: 1050, init: 6, respawn: 90, hp: 1450, ad: 64, r: 42, gold: 110, xp: 180 },
+        { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 2562, y: 924,  init: 4, respawn: 60, hp: 780,  ad: 40, r: 32, gold: 75,  xp: 120 },
+        { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2814, y: 2940, init: 18, respawn: 130, hp: 3600, ad: 95, r: 54, gold: 250, xp: 320 },
+        { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1386, y: 1302, init: 45, respawn: 180, hp: 6200, ad: 145, r: 62, gold: 400, xp: 480 },
       ],
     };
   }
@@ -294,7 +282,7 @@
     const isAram = selectedMode === "ARAM";
     const h = {
       kind: "HERO", slot, team, heroId, data, isPlayer, isAI: !isPlayer, lane,
-      x: spawn.x, y: spawn.y, spawnX: spawn.x, spawnY: spawn.y, r: 26,
+      x: spawn.x, y: spawn.y, spawnX: spawn.x, spawnY: spawn.y, r: 28,
       fx: team === 0 ? 1 : -1, fy: 0,
       alive: true, level: isAram ? 3 : 1, xp: 0, gold: isAram ? 1400 : 500,
       kills: 0, deaths: 0, assists: 0, cs: 0,
@@ -315,12 +303,9 @@
   }
 
   function recalcHeroStats(h, refill) {
-    const st = h.data.stats;
-    const dl = h.level - 1;
+    const st = h.data.stats, dl = h.level - 1;
     const b = { hp: 0, ad: 0, ap: 0, armor: 0, mr: 0, ms: 0, as_pct: 0, crit: 0, lifesteal: 0, armor_pen: 0, magic_pen: 0, cdr: 0, mana: 0, hp_regen: 0, mana_regen: 0 };
-    h.items.forEach((it) => {
-      for (const [k, v] of Object.entries(it.stats || {})) b[k] = (b[k] || 0) + v;
-    });
+    h.items.forEach((it) => { for (const [k, v] of Object.entries(it.stats || {})) b[k] = (b[k] || 0) + v; });
     const oldMax = h.maxHp;
     h.maxHp = st.hp + st.hp_per_lvl * dl + b.hp;
     h.resMax = (st.resource_max || 0) + (st.resource_type === "MANA" ? b.mana : 0);
@@ -341,13 +326,22 @@
   let bannerTimer = 0;
   function showBanner(text) {
     const el = document.getElementById("kill-banner");
-    el.textContent = text;
-    el.style.opacity = "1";
-    bannerTimer = 3.2;
+    el.textContent = text; el.style.opacity = "1"; bannerTimer = 3.4;
   }
 
   function addFloatText(x, y, text, color) {
-    match.floats.push({ x: x + (Math.random() - 0.5) * 26, y: y - 42, text, color, age: 0 });
+    match.floats.push({ x: x + (Math.random() - 0.5) * 26, y: y - 48, text, color, age: 0 });
+  }
+
+  function spawnParticles(x, y, col, count = 10, speed = 150) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.8);
+      match.particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 35,
+        r: 2.5 + Math.random() * 3.5, col, age: 0, dur: 0.35 + Math.random() * 0.3,
+      });
+    }
   }
 
   function applyStatus(u, type, dur) {
@@ -370,25 +364,18 @@
     u.hitFlash = 1;
     if (u.kind === "JUNGLE" && attacker && attacker.alive) u.aggroTarget = attacker;
 
-    // Tower aggro switch if enemy hero damages ally hero
     if (u.kind === "HERO" && attacker && attacker.kind === "HERO") {
       match.towers.forEach((t) => {
-        if (t.alive && !t.nexus && t.team === u.team && dist(t, attacker) <= 430) {
-          t.aggroHero = attacker; t.aggroTimer = 3.0;
-        }
+        if (t.alive && !t.nexus && t.team === u.team && dist(t, attacker) <= 430) { t.aggroHero = attacker; t.aggroTimer = 3.0; }
       });
     }
 
     let rem = dmg;
-    if (u.shield > 0) {
-      const abs = Math.min(u.shield, rem);
-      u.shield -= abs; rem -= abs;
-    }
+    if (u.shield > 0) { const abs = Math.min(u.shield, rem); u.shield -= abs; rem -= abs; }
     u.hp = Math.max(0, u.hp - rem);
-    if (dmg >= 12) {
-      const col = dmgType === "PHYS" ? "#fb7185" : (dmgType === "MAGIC" ? "#60a5fa" : "#ffffff");
-      addFloatText(u.x, u.y, `-${Math.round(dmg)}`, col);
-    }
+    const col = dmgType === "PHYS" ? "#ff7b72" : (dmgType === "MAGIC" ? "#79c0ff" : "#ffffff");
+    if (dmg >= 14) addFloatText(u.x, u.y, `-${Math.round(dmg)}`, col);
+    spawnParticles(u.x, u.y - 16, col, dmg >= 90 ? 10 : 4, 130);
     if (u.hp <= 0) handleUnitDeath(u, attacker);
     return dmg;
   }
@@ -397,7 +384,10 @@
     if (!u.alive || amt <= 0) return;
     const prev = u.hp;
     u.hp = Math.min(u.maxHp, u.hp + amt);
-    if (u.hp - prev >= 8) addFloatText(u.x, u.y, `+${Math.round(u.hp - prev)}`, "#4ade80");
+    if (u.hp - prev >= 8) {
+      addFloatText(u.x, u.y, `+${Math.round(u.hp - prev)}`, "#4ade80");
+      spawnParticles(u.x, u.y - 12, "#4ade80", 6, 90);
+    }
   }
 
   function gainXp(h, amt) {
@@ -405,10 +395,9 @@
     h.xp += amt;
     let need = 180 + (h.level - 1) * 95;
     while (h.xp >= need && h.level < 18) {
-      h.xp -= need;
-      h.level++;
-      recalcHeroStats(h, false);
+      h.xp -= need; h.level++; recalcHeroStats(h, false);
       addFloatText(h.x, h.y, `升級 Lv.${h.level}!`, "#fde047");
+      spawnParticles(h.x, h.y - 10, "#fde047", 14, 180);
       need = 180 + (h.level - 1) * 95;
     }
   }
@@ -416,12 +405,14 @@
   function handleUnitDeath(u, killer) {
     if (!u.alive) return;
     u.alive = false;
+    spawnParticles(u.x, u.y - 12, u.team === 0 ? "#38bdf8" : "#f87171", 16, 180);
 
     if (u.kind === "MINION") {
-      if (killer && killer.kind === "HERO") { killer.gold += u.gold; killer.cs++; }
-      match.heroes.forEach((h) => {
-        if (h.alive && h.team !== u.team && dist(h, u) <= 680) gainXp(h, u.xp);
-      });
+      if (killer && killer.kind === "HERO") {
+        killer.gold += u.gold; killer.cs++;
+        if (killer.isPlayer) addFloatText(u.x, u.y - 14, `+${u.gold}G`, "#facc15");
+      }
+      match.heroes.forEach((h) => { if (h.alive && h.team !== u.team && dist(h, u) <= 680) gainXp(h, u.xp); });
     } else if (u.kind === "JUNGLE") {
       u.campRef.timer = u.campRef.respawn;
       if (killer && killer.kind === "HERO") {
@@ -437,20 +428,18 @@
         }
       }
     } else if (u.kind === "HERO") {
-      u.deaths++;
-      u.respawnTimer = clamp((6 + u.level * 1.3) * (match.cfg.mode === "ARAM" ? 0.72 : 1), 5, 28);
+      u.deaths++; u.respawnTimer = clamp((6 + u.level * 1.3) * (match.cfg.mode === "ARAM" ? 0.72 : 1), 5, 28);
       u.recalling = false; u.moveTarget = null; u.atkTarget = null;
       if (u.team === 1) match.blueKills++; else match.redKills++;
       const kName = killer?.kind === "HERO" ? killer.data.cn_name : "防禦塔";
       if (killer?.kind === "HERO") { killer.kills++; killer.gold += 300; gainXp(killer, 160); }
       match.heroes.forEach((h) => {
-        if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) {
-          h.assists++; h.gold += 150; gainXp(h, 90);
-        }
+        if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) { h.assists++; h.gold += 150; gainXp(h, 90); }
       });
       showBanner(`⚔️ ${kName} 擊殺了 ${u.data.cn_name}！`);
       playTone(320, 0.2, 0.08);
     } else if (u.kind === "TOWER" || u.kind === "NEXUS") {
+      spawnParticles(u.x, u.y - 30, "#facc15", 32, 260);
       if (u.nexus) {
         match.running = false;
         const win = u.team === 1;
@@ -462,7 +451,7 @@
       } else {
         match.heroes.filter((h) => h.team !== u.team).forEach((h) => { h.gold += 250; });
         showBanner(`🏯 ${u.name} 已被摧毀！全隊獲得 250 金幣！`);
-        playTone(240, 0.28, 0.1);
+        playTone(240, 0.28, 0.09);
       }
     }
   }
@@ -494,7 +483,6 @@
     return best;
   }
 
-  // --- Data-Driven 14-Pattern Skill Engine (matches Godot SkillEngine.gd!) ---
   function castSkill(h, idx, aimX, aimY) {
     if (!h.alive || idx < 1 || idx > 4) return false;
     if (h.status.stun > 0 || h.status.knockup > 0 || h.status.silence > 0) return false;
@@ -504,30 +492,26 @@
     const cost = sk.cost || 0;
     if ((h.data.stats.resource_type === "MANA" || h.data.stats.resource_type === "ENERGY") && h.res < cost) return false;
 
-    const dx = aimX - h.x, dy = aimY - h.y;
-    const dLen = Math.hypot(dx, dy);
-    const dirX = dLen > 1 ? dx / dLen : h.fx;
-    const dirY = dLen > 1 ? dy / dLen : h.fy;
+    const dx = aimX - h.x, dy = aimY - h.y, dLen = Math.hypot(dx, dy);
+    const dirX = dLen > 1 ? dx / dLen : h.fx, dirY = dLen > 1 ? dy / dLen : h.fy;
     h.fx = dirX; h.fy = dirY;
-    const sRange = sk.range || 500;
-    const sRad = sk.radius || 140;
+    const sRange = sk.range || 500, sRad = sk.radius || 140;
     const cx = h.x + dirX * Math.min(dLen, Math.max(sRange, 100));
     const cy = h.y + dirY * Math.min(dLen, Math.max(sRange, 100));
     const raw = (sk.damage_type === "NONE") ? 0 : ((sk.base_damage || 80) * (1 + 0.08 * h.level) + h.ad * (sk.ad_ratio || 0) + h.ap * (sk.ap_ratio || 0));
-    const col = sk.vfx_color || "#60a5fa";
-    const eff = sk.effect || "";
-    const ccDur = sk.cc_duration || 1.4;
+    const col = sk.vfx_color || "#38bdf8", eff = sk.effect || "", ccDur = sk.cc_duration || 1.4;
+
+    spawnParticles(h.x, h.y - 12, col, 8, 120);
 
     switch (sk.pattern) {
       case "skillshot":
       case "hook_pull":
       case "global_strike":
         match.projectiles.push({
-          caster: h, team: h.team, x: h.x, y: h.y, dx: dirX, dy: dirY,
+          caster: h, team: h.team, x: h.x, y: h.y - 12, dx: dirX, dy: dirY,
           speed: sk.projectile_speed || 980, maxRange: sRange, traveled: 0,
           r: Math.max(26, sRad * 0.65), raw, dmgType: sk.damage_type, eff, ccDur,
-          pierce: sk.pattern === "global_strike" || idx === 4,
-          isHook: sk.pattern === "hook_pull", col, hitSet: new Set(),
+          pierce: sk.pattern === "global_strike" || idx === 4, isHook: sk.pattern === "hook_pull", col, hitSet: new Set(), trail: [],
         });
         break;
       case "homing": {
@@ -535,10 +519,7 @@
         if (!targets.length) targets = getEnemyUnitsInRadius(h.team, h.x, h.y, sRange);
         if (!targets.length) return false;
         targets.slice(0, idx === 4 ? 3 : 1).forEach((t) => {
-          match.projectiles.push({
-            caster: h, team: h.team, x: h.x, y: h.y, target: t, speed: 920,
-            r: 20, raw, dmgType: sk.damage_type, eff, ccDur, col,
-          });
+          match.projectiles.push({ caster: h, team: h.team, x: h.x, y: h.y - 14, target: t, speed: 920, r: 20, raw, dmgType: sk.damage_type, eff, ccDur, col, trail: [] });
         });
         break;
       }
@@ -551,7 +532,7 @@
             if (eff === "knockback") { u.x += dirX * 100; u.y += dirY * 100; }
           }
         });
-        match.zones.push({ kind: "RING", x: h.x + dirX * 70, y: h.y + dirY * 70, r: sRad * 0.8, age: 0, dur: 0.25, col });
+        match.zones.push({ kind: "SLASH", x: h.x, y: h.y - 10, ang: Math.atan2(dirY, dirX), r: Math.max(120, sRad * 0.9), age: 0, dur: 0.28, col });
         break;
       case "aoe_circle":
         match.zones.push({
@@ -568,7 +549,7 @@
         });
         if (eff === "shield") { h.shield = Math.max(h.shield, sk.shield_amount || 140); h.shieldTimer = 3.5; }
         if (eff === "heal" || eff === "lifesteal") healUnit(h, sk.heal_amount || 130);
-        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: sRad, age: 0, dur: 0.3, col });
+        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: sRad, age: 0, dur: 0.34, col });
         break;
       case "zone":
       case "summon_turret":
@@ -581,17 +562,13 @@
         break;
       case "dash": {
         const distD = sk.dash_distance || 320;
+        spawnParticles(h.x, h.y - 10, col, 10, 140);
         h.x = clamp(h.x + dirX * distD, match.cfg.minX, match.cfg.maxX);
         h.y = clamp(h.y + dirY * distD, match.cfg.minY, match.cfg.maxY);
-        if (raw > 0) {
-          getEnemyUnitsInRadius(h.team, h.x, h.y, Math.max(105, sRad)).forEach((u) => {
-            damageUnit(u, raw, sk.damage_type, h);
-            applyStatus(u, eff, ccDur);
-          });
-        }
+        if (raw > 0) getEnemyUnitsInRadius(h.team, h.x, h.y, Math.max(105, sRad)).forEach((u) => { damageUnit(u, raw, sk.damage_type, h); applyStatus(u, eff, ccDur); });
         if (eff === "shield") { h.shield = Math.max(h.shield, sk.shield_amount || 130); h.shieldTimer = 3; }
         if (["stealth", "ms_buff", "as_buff", "invuln"].includes(eff)) applyStatus(h, eff, 2.5);
-        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: 85, age: 0, dur: 0.25, col });
+        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: 90, age: 0, dur: 0.25, col });
         break;
       }
       case "dash_target": {
@@ -611,7 +588,7 @@
         if (sk.shield_amount > 0) { h.shield = Math.max(h.shield, sk.shield_amount + h.ap * 0.3); h.shieldTimer = 4; }
         if (eff === "heal" || eff === "lifesteal") healUnit(h, sk.heal_amount || 140);
         applyStatus(h, eff || "as_buff", 4.0);
-        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: 85, age: 0, dur: 0.3, col });
+        match.zones.push({ kind: "RING", x: h.x, y: h.y, r: 85, age: 0, dur: 0.32, col });
         break;
       case "ally_support": {
         const allies = idx === 4
@@ -623,17 +600,17 @@
           if (eff === "shield" || sk.shield_amount > 0) { a.shield = Math.max(a.shield, Math.max(110, (sk.shield_amount || 120) + h.ap * 0.3)); a.shieldTimer = 3.5; }
           if (["ms_buff", "as_buff", "invuln", "stealth"].includes(eff)) applyStatus(a, eff, 3.0);
         });
-        match.zones.push({ kind: "RING", x: cx, y: cy, r: sRad, age: 0, dur: 0.35, col });
+        match.zones.push({ kind: "RING", x: cx, y: cy, r: sRad, age: 0, dur: 0.38, col });
         break;
       }
       case "channel_beam":
         [-0.12, 0, 0.12].forEach((ang) => {
           const c = Math.cos(ang), s = Math.sin(ang);
           match.projectiles.push({
-            caster: h, team: h.team, x: h.x, y: h.y,
+            caster: h, team: h.team, x: h.x, y: h.y - 12,
             dx: dirX * c - dirY * s, dy: dirX * s + dirY * c,
             speed: 1180, maxRange: sRange, traveled: 0, r: 34, raw: raw * 0.48,
-            dmgType: sk.damage_type, eff, ccDur, pierce: true, col, hitSet: new Set(),
+            dmgType: sk.damage_type, eff, ccDur, pierce: true, col, hitSet: new Set(), trail: [],
           });
         });
         break;
@@ -642,8 +619,8 @@
     if (h.data.stats.resource_type === "MANA" || h.data.stats.resource_type === "ENERGY") h.res = Math.max(0, h.res - cost);
     h.cds[idx] = Math.max(1.0, (sk.cooldown || 6) * (1 - h.cdr));
     h.recalling = false;
-    h.animState = 3; h.animTimer = 0; h.animLock = 0.42;
-    addFloatText(h.x, h.y - 12, sk.name, "#fde68a");
+    h.animState = 3; h.animTimer = 0; h.animLock = 0.44;
+    addFloatText(h.x, h.y - 16, sk.name, "#fde68a");
     if (h.isPlayer) playTone(idx === 4 ? 740 : 520, 0.14, 0.06);
     return true;
   }
@@ -658,43 +635,42 @@
     if (!tgt) return false;
     const hasJ = h.items.some((it) => it.category === "JUNGLE");
     const dmg = 450 + h.level * 55 + (hasJ ? 220 : 0);
-    h.smiteCd = 18;
-    h.animState = 3; h.animTimer = 0; h.animLock = 0.35;
+    h.smiteCd = 18; h.animState = 3; h.animTimer = 0; h.animLock = 0.35;
     damageUnit(tgt, dmg, "TRUE", h);
     healUnit(h, 95 + h.maxHp * 0.08);
-    addFloatText(tgt.x, tgt.y - 20, `⚡重擊 -${Math.round(dmg)}`, "#fde047");
+    match.zones.push({ kind: "LIGHTNING", x: tgt.x, y: tgt.y, age: 0, dur: 0.35, col: "#fde047" });
+    addFloatText(tgt.x, tgt.y - 24, `⚡重擊 -${Math.round(dmg)}`, "#fde047");
     if (h.isPlayer) playTone(880, 0.18, 0.08);
     return true;
   }
 
   function buyItem(h, itemId) {
     if (h.items.length >= 6) return false;
-    const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 380;
+    const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 420;
     if (!atBase) {
       if (h.isPlayer) showBanner("🛒 請回城到基地溫泉附近（或復活期間）購買裝備！");
       return false;
     }
     const it = ITEMS.find((x) => x.id === itemId);
     if (!it || h.gold < it.cost) return false;
-    h.gold -= it.cost;
-    h.items.push(it);
-    recalcHeroStats(h, false);
+    h.gold -= it.cost; h.items.push(it); recalcHeroStats(h, false);
     addFloatText(h.x, h.y, `購買 ${it.cn_name}`, "#fde047");
     if (h.isPlayer) { playTone(660, 0.12, 0.06); renderShop(); }
     return true;
   }
 
-  // --- Start Match ---
   function startMatch() {
     const cfg = buildMapConfig(selectedMode);
     const diff = document.getElementById("sel-diff").value;
     const aiInterval = diff === "EASY" ? 0.55 : (diff === "MASTER" ? 0.14 : 0.28);
 
     const used = new Set([selectedHeroId]);
+    // Ensure flagship heroes show up often in AI teams too so battles look super vibrant!
+    const preferred = [1, 26, 51, 76, 101, 126, 151, 176, 200].filter((id) => !used.has(id));
     const pickTeam = (count) => {
       const arr = [];
       for (let i = 0; i < count; i++) {
-        const id = rollRandomHero(used);
+        const id = (preferred.length && Math.random() < 0.7) ? preferred.shift() : rollRandomHero(used);
         used.add(id); arr.push(id);
       }
       return arr;
@@ -705,29 +681,35 @@
 
     const heroes = [];
     for (let i = 0; i < 5; i++) {
-      heroes.push(createHeroEntity(i, 0, blueIds[i], i === 0, { x: cfg.blueSpawn.x + (i - 2) * 52, y: cfg.blueSpawn.y + (i % 2) * 44 - 22 }, lanes[i]));
+      heroes.push(createHeroEntity(i, 0, blueIds[i], i === 0, { x: cfg.blueSpawn.x + (i - 2) * 56, y: cfg.blueSpawn.y + (i % 2) * 44 - 22 }, lanes[i]));
     }
     for (let i = 0; i < 5; i++) {
-      heroes.push(createHeroEntity(i + 5, 1, redIds[i], false, { x: cfg.redSpawn.x + (i - 2) * 52, y: cfg.redSpawn.y + (i % 2) * 44 - 22 }, lanes[i]));
+      heroes.push(createHeroEntity(i + 5, 1, redIds[i], false, { x: cfg.redSpawn.x + (i - 2) * 56, y: cfg.redSpawn.y + (i % 2) * 44 - 22 }, lanes[i]));
     }
 
     const towers = cfg.towers.map((t) => ({
       kind: t.nexus ? "NEXUS" : "TOWER", team: t.team, x: t.x, y: t.y, nexus: t.nexus, name: t.name,
-      r: t.nexus ? 62 : 40, maxHp: t.nexus ? 4500 : 2800, hp: t.nexus ? 4500 : 2800,
+      r: t.nexus ? 64 : 44, maxHp: t.nexus ? 4500 : 2800, hp: t.nexus ? 4500 : 2800,
       armor: 60, mr: 60, ad: 165, alive: true, fireCd: 0, aggroHero: null, aggroTimer: 0, target: null, hitFlash: 0,
     }));
 
     const camps = cfg.camps.map((c) => ({ ...c, timer: c.init, active: null }));
 
+    // Put player slightly forward on mid lane so the VERY FIRST FRAME shows gorgeous lanes, towers & minions!
+    if (selectedMode === "THREE_LANE") {
+      heroes[0].x = 1220; heroes[0].y = 2980;
+    } else {
+      heroes[0].x = 960; heroes[0].y = 1012;
+    }
+
     match = {
       cfg, running: true, elapsed: 0, blueKills: 0, redKills: 0, aiInterval,
       heroes, player: heroes[0], towers, minions: [], monsters: [], camps,
-      projectiles: [], zones: [], floats: [], pings: [], clickPings: [],
-      waveTimer: 3, waveNum: 0, goldTick: 0, relicTimer: 25,
+      projectiles: [], zones: [], particles: [], floats: [], pings: [], clickPings: [],
+      waveTimer: 1.0, waveNum: 0, goldTick: 0, relicTimer: 18,
       camX: heroes[0].x, camY: heroes[0].y,
     };
 
-    // Update HUD portrait & skill labels
     document.getElementById("hud-portrait").src = `godot_project/assets/sprites/heroes/hero_${String(selectedHeroId).padStart(3, "0")}.png`;
     for (let i = 1; i <= 4; i++) {
       const sk = match.player.data.skills[i];
@@ -740,7 +722,7 @@
     elLobby.style.display = "none";
     elGame.style.display = "block";
     renderShop();
-    showBanner(selectedMode === "ARAM" ? "🌉 天橋單中 ARAM 開戰！衝呀！" : "⚔️ 五行峽谷 5v5 開戰！野怪即將刷新！");
+    showBanner(selectedMode === "ARAM" ? "🌉 天橋單中 ARAM 開戰！" : "⚔️ 歡迎來到五行峽谷！30 秒後全軍出擊！");
 
     lastTs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
@@ -756,16 +738,16 @@
       for (const lane of lanes) {
         const wps = team === 0 ? match.cfg.blueWps[lane] : match.cfg.redWps[lane];
         const types = ["MELEE", "MELEE", "MELEE", "RANGED", "RANGED", ...(hasCannon ? ["CANNON"] : [])];
-        types.forEach((mt) => {
+        types.forEach((mt, idx) => {
           match.minions.push({
             kind: "MINION", team, mtype: mt, wps, wpIdx: 0,
-            x: wps[0].x + (Math.random() - 0.5) * 44, y: wps[0].y + (Math.random() - 0.5) * 44,
-            r: mt === "CANNON" ? 20 : 14,
+            x: wps[0].x + (Math.random() - 0.5) * 52, y: wps[0].y + (Math.random() - 0.5) * 52,
+            fx: team === 0 ? 1 : -1, r: mt === "CANNON" ? 24 : 18,
             maxHp: (mt === "CANNON" ? 700 : mt === "MELEE" ? 380 : 250) * sf,
             hp: (mt === "CANNON" ? 700 : mt === "MELEE" ? 380 : 250) * sf,
             ad: (mt === "CANNON" ? 45 : mt === "RANGED" ? 28 : 20) * sf,
-            atkRange: mt === "MELEE" ? 72 : 240, gold: mt === "CANNON" ? 60 : mt === "MELEE" ? 21 : 15,
-            xp: mt === "CANNON" ? 85 : 38, alive: true, atkCd: 0, target: null, status: {}, hitFlash: 0,
+            atkRange: mt === "MELEE" ? 76 : 245, gold: mt === "CANNON" ? 60 : mt === "MELEE" ? 21 : 15,
+            xp: mt === "CANNON" ? 85 : 38, alive: true, atkCd: 0, target: null, status: {}, hitFlash: 0, bob: idx,
           });
         });
       }
@@ -773,15 +755,11 @@
   }
 
   function updateAI(h, dt) {
-    if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 360)) {
-      const wantJ = h.lane === "JUNGLE" && h.items.length === 0;
-      if (wantJ && h.gold >= 450) buyItem(h, "hunter_knife");
+    if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 420)) {
+      if (h.lane === "JUNGLE" && h.items.length === 0 && h.gold >= 450) buyItem(h, "hunter_knife");
       else {
         const affordable = ITEMS.filter((it) => it.cost <= h.gold && !(h.items.length > 0 && it.category === "START"));
-        if (affordable.length) {
-          affordable.sort((a, b) => b.cost - a.cost);
-          buyItem(h, affordable[0].id);
-        }
+        if (affordable.length) { affordable.sort((a, b) => b.cost - a.cost); buyItem(h, affordable[0].id); }
       }
     }
     if (!h.alive) return;
@@ -789,7 +767,6 @@
     if (h.aiThink > 0) return;
     h.aiThink = match.aiInterval;
 
-    // 1. Tower safety check
     const dangerTower = match.towers.find((t) => t.alive && !t.nexus && t.team !== h.team && dist(h, t) < 460 &&
       (t.target === h || !match.minions.some((m) => m.alive && m.team === h.team && dist(m, t) < 430)));
     if (dangerTower || h.hp / h.maxHp < 0.27) {
@@ -799,27 +776,20 @@
       return;
     }
 
-    // 2. Combat
     const enemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 650, false);
     if (enemies.length) {
       enemies.sort((a, b) => ((b.kind === "HERO" ? 300 : 0) - dist(h, b)) - ((a.kind === "HERO" ? 300 : 0) - dist(h, a)));
-      const tgt = enemies[0];
-      const d = dist(h, tgt);
+      const tgt = enemies[0], d = dist(h, tgt);
       const order = tgt.kind === "HERO" ? [4, 3, 2, 1] : [1, 2];
-      for (const idx of order) {
-        if (castSkill(h, idx, tgt.x, tgt.y)) break;
-      }
+      for (const idx of order) if (castSkill(h, idx, tgt.x, tgt.y)) break;
       if (h.data.range_type === "RANGED" && tgt.kind === "HERO" && d < h.atkRange * 0.5) {
         const dx = h.x - tgt.x, dy = h.y - tgt.y, dl = Math.hypot(dx, dy) || 1;
         h.atkTarget = null;
         h.moveTarget = { x: clamp(h.x + (dx / dl) * 160, match.cfg.minX, match.cfg.maxX), y: clamp(h.y + (dy / dl) * 160, match.cfg.minY, match.cfg.maxY) };
-      } else {
-        h.atkTarget = tgt;
-      }
+      } else h.atkTarget = tgt;
       return;
     }
 
-    // 3. Dedicated Jungler clears camps & uses Smite!
     if (h.lane === "JUNGLE" && match.cfg.mode === "THREE_LANE") {
       const jm = getNearestJungle(h.x, h.y, 1800);
       if (jm) {
@@ -831,47 +801,34 @@
       }
     }
 
-    // 4. March assigned lane
     const wps = h.team === 0 ? match.cfg.blueWps[h.lane] : match.cfg.redWps[h.lane];
     while (h.wpIdx < wps.length - 1 && dist(h, wps[h.wpIdx]) < 130) h.wpIdx++;
-    h.atkTarget = null;
-    h.moveTarget = wps[h.wpIdx];
+    h.atkTarget = null; h.moveTarget = wps[h.wpIdx];
   }
 
   function update(dt) {
     if (!match || !match.running) return;
     match.elapsed += dt;
-    if (bannerTimer > 0) {
-      bannerTimer -= dt;
-      if (bannerTimer <= 0) document.getElementById("kill-banner").style.opacity = "0";
-    }
+    if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) document.getElementById("kill-banner").style.opacity = "0"; }
 
-    // Passive gold & XP trickle
     match.goldTick += dt;
     if (match.goldTick >= 1) {
       match.goldTick -= 1;
-      const gps = match.cfg.mode === "ARAM" ? 6 : 3;
-      const xps = match.cfg.mode === "ARAM" ? 14 : 5;
+      const gps = match.cfg.mode === "ARAM" ? 6 : 3, xps = match.cfg.mode === "ARAM" ? 14 : 5;
       match.heroes.forEach((h) => { h.gold += gps; if (h.alive) gainXp(h, xps); });
     }
 
-    // Minion waves
     match.waveTimer -= dt;
-    if (match.waveTimer <= 0) {
-      match.waveTimer = match.cfg.mode === "ARAM" ? 22 : 30;
-      spawnWave();
-    }
+    if (match.waveTimer <= 0) { match.waveTimer = match.cfg.mode === "ARAM" ? 22 : 30; spawnWave(); }
 
-    // ARAM Healing Relics
     if (match.cfg.mode === "ARAM") {
       match.relicTimer -= dt;
       if (match.relicTimer <= 0) {
-        match.relicTimer = 36;
-        [1400, 2200].forEach((rx) => match.zones.push({ kind: "FIELD", team: 0, x: rx, y: 550, r: 110, age: 0, dur: 6, tick: 0, raw: 0, dmgType: "NONE", eff: "heal", heal: 240, col: "#4ade80" }));
+        match.relicTimer = 34;
+        [1480, 2120].forEach((rx) => match.zones.push({ kind: "SHRINE", team: 0, x: rx, y: 1012, r: 95, age: 0, dur: 9, tick: 0, raw: 0, dmgType: "NONE", eff: "heal", heal: 260, col: "#4ade80" }));
       }
     }
 
-    // Jungle Spawner
     match.camps.forEach((c) => {
       if (c.active && c.active.alive) return;
       c.timer -= dt;
@@ -883,13 +840,11 @@
           maxHp: c.hp * sf, hp: c.hp * sf, ad: c.ad * sf, armor: 30, mr: 30,
           gold: c.gold, xp: c.xp, alive: true, atkCd: 0, aggroTarget: null, status: {}, hitFlash: 0,
         };
-        c.active = m;
-        match.monsters.push(m);
+        c.active = m; match.monsters.push(m);
         if (c.kind === "DRAKE" || c.kind === "BARON") showBanner(`🐉 ${c.name} 已現身河道巢穴！`);
       }
     });
 
-    // Update Heroes
     match.heroes.forEach((h) => {
       if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt * 4);
       if (h.shieldTimer > 0) { h.shieldTimer -= dt; if (h.shieldTimer <= 0) h.shield = 0; }
@@ -898,14 +853,10 @@
         if ((k === "burn" || k === "poison" || k === "bleed") && Math.random() < dt * 2) damageUnit(h, 12, "MAGIC", null);
         if (h.status[k] <= 0) delete h.status[k];
       }
-
       if (h.isAI) updateAI(h, dt);
-
       if (!h.alive) {
         h.respawnTimer -= dt;
-        if (h.respawnTimer <= 0) {
-          h.alive = true; h.x = h.spawnX; h.y = h.spawnY; h.hp = h.maxHp; h.res = h.resMax; h.status = {};
-        }
+        if (h.respawnTimer <= 0) { h.alive = true; h.x = h.spawnX; h.y = h.spawnY; h.hp = h.maxHp; h.res = h.resMax; h.status = {}; }
         return;
       }
 
@@ -915,12 +866,10 @@
       if (h.blueBuff > 0) h.blueBuff = Math.max(0, h.blueBuff - dt);
       if (h.redBuff > 0) h.redBuff = Math.max(0, h.redBuff - dt);
       if (h.baronBuff > 0) { h.baronBuff = Math.max(0, h.baronBuff - dt); if (h.baronBuff <= 0) recalcHeroStats(h, false); }
-
       h.animTimer += dt;
       if (h.animLock > 0) h.animLock = Math.max(0, h.animLock - dt);
 
-      // Fountain & passive regen
-      const inFountain = Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 220;
+      const inFountain = Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 250;
       if (inFountain && match.cfg.mode === "THREE_LANE") {
         h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.16 * dt);
         h.res = Math.min(h.resMax, h.res + h.resMax * 0.22 * dt);
@@ -937,12 +886,9 @@
 
       const rooted = h.status.stun > 0 || h.status.knockup > 0 || h.status.root > 0;
       const spd = rooted ? 0 : h.ms * (h.status.ms_buff > 0 ? 1.3 : 1) * (h.status.slow > 0 ? 0.65 : 1);
-      let moved = false;
+      let moved = false, vx = 0, vy = 0;
 
-      // Player WASD or Virtual Joystick movement
-      let vx = 0, vy = 0;
       if (h.isPlayer) {
-        if (keysDown.has("KeyW") && false) {} // Reserve QWER for skills! Use Arrow keys or Right-click or Virtual Joystick
         if (keysDown.has("ArrowUp")) vy -= 1;
         if (keysDown.has("ArrowDown")) vy += 1;
         if (keysDown.has("ArrowLeft")) vx -= 1;
@@ -968,11 +914,13 @@
               const dmg = h.ad * (Math.random() < h.crit ? 1.75 : 1);
               if (h.data.range_type === "RANGED") {
                 match.projectiles.push({
-                  caster: h, team: h.team, x: h.x, y: h.y - 8, target: h.atkTarget, speed: 1120,
-                  r: 12, raw: dmg, dmgType: "PHYS", eff: h.redBuff > 0 ? "burn" : "", ccDur: 2, col: h.data.visual.accent_color, isAA: true,
+                  caster: h, team: h.team, x: h.x, y: h.y - 14, target: h.atkTarget, speed: 1120,
+                  r: 12, raw: dmg, dmgType: "PHYS", eff: h.redBuff > 0 ? "burn" : "", ccDur: 2,
+                  col: h.data.visual.accent_color, isAA: true, trail: [],
                 });
               } else {
                 const dealt = damageUnit(h.atkTarget, dmg, "PHYS", h);
+                match.zones.push({ kind: "SLASH", x: h.x, y: h.y - 10, ang: Math.atan2(h.fy, h.fx), r: 68, age: 0, dur: 0.18, col: h.data.visual.accent_color });
                 if (h.lifesteal > 0) healUnit(h, dealt * h.lifesteal);
                 if (h.redBuff > 0) { applyStatus(h.atkTarget, "burn", 2.5); applyStatus(h.atkTarget, "slow", 1.5); }
               }
@@ -998,7 +946,6 @@
       else { h.walkBob = 0; if (h.animLock <= 0) h.animState = 0; }
     });
 
-    // Update Minions
     match.minions = match.minions.filter((m) => m.alive);
     match.minions.forEach((m) => {
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt * 4);
@@ -1006,23 +953,23 @@
       if (!m.target || !m.target.alive || dist(m, m.target) > 350) m.target = getNearestEnemy(m.team, m.x, m.y, 310);
       if (m.target) {
         const d = dist(m, m.target);
+        m.fx = m.target.x >= m.x ? 1 : -1;
         if (d <= m.atkRange + (m.target.r || 20)) {
           if (m.atkCd <= 0) {
             m.atkCd = 1.15;
             if (m.mtype === "MELEE") damageUnit(m.target, m.ad, "PHYS", m);
-            else match.projectiles.push({ caster: m, team: m.team, x: m.x, y: m.y, target: m.target, speed: 780, r: 9, raw: m.ad, dmgType: "PHYS", col: m.team === 0 ? "#38bdf8" : "#f87171" });
+            else match.projectiles.push({ caster: m, team: m.team, x: m.x, y: m.y - 12, target: m.target, speed: 780, r: 9, raw: m.ad, dmgType: "PHYS", col: m.team === 0 ? "#38bdf8" : "#f87171", trail: [] });
           }
         } else {
-          m.x += ((m.target.x - m.x) / d) * 215 * dt; m.y += ((m.target.y - m.y) / d) * 215 * dt;
+          m.x += ((m.target.x - m.x) / d) * 215 * dt; m.y += ((m.target.y - m.y) / d) * 215 * dt; m.bob += dt * 10;
         }
       } else if (m.wpIdx < m.wps.length) {
         const wp = m.wps[m.wpIdx], d = dist(m, wp);
         if (d < 42) m.wpIdx++;
-        else { m.x += ((wp.x - m.x) / d) * 215 * dt; m.y += ((wp.y - m.y) / d) * 215 * dt; }
+        else { m.fx = wp.x >= m.x ? 1 : -1; m.x += ((wp.x - m.x) / d) * 215 * dt; m.y += ((wp.y - m.y) / d) * 215 * dt; m.bob += dt * 10; }
       }
     });
 
-    // Update Jungle Monsters
     match.monsters = match.monsters.filter((jm) => jm.alive);
     match.monsters.forEach((jm) => {
       if (jm.hitFlash > 0) jm.hitFlash = Math.max(0, jm.hitFlash - dt * 4);
@@ -1030,11 +977,8 @@
       if (jm.aggroTarget && (!jm.aggroTarget.alive || Math.hypot(jm.x - jm.homeX, jm.y - jm.homeY) > 400)) jm.aggroTarget = null;
       if (jm.aggroTarget) {
         const d = dist(jm, jm.aggroTarget);
-        if (d <= 180 + jm.r) {
-          if (jm.atkCd <= 0) { jm.atkCd = 1.3; damageUnit(jm.aggroTarget, jm.ad, "PHYS", jm); }
-        } else if (jm.monsterKind !== "BARON") {
-          jm.x += ((jm.aggroTarget.x - jm.x) / d) * 220 * dt; jm.y += ((jm.aggroTarget.y - jm.y) / d) * 220 * dt;
-        }
+        if (d <= 185 + jm.r) { if (jm.atkCd <= 0) { jm.atkCd = 1.3; damageUnit(jm.aggroTarget, jm.ad, "PHYS", jm); } }
+        else if (jm.monsterKind !== "BARON") { jm.x += ((jm.aggroTarget.x - jm.x) / d) * 220 * dt; jm.y += ((jm.aggroTarget.y - jm.y) / d) * 220 * dt; }
       } else {
         const dh = Math.hypot(jm.homeX - jm.x, jm.homeY - jm.y);
         if (dh > 8) { jm.x += ((jm.homeX - jm.x) / dh) * 220 * dt; jm.y += ((jm.homeY - jm.y) / dh) * 220 * dt; }
@@ -1042,7 +986,6 @@
       }
     });
 
-    // Update Towers
     match.towers.forEach((t) => {
       if (!t.alive || t.nexus) return;
       if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt * 4);
@@ -1058,18 +1001,19 @@
       if (t.target && t.fireCd <= 0) {
         t.fireCd = 1.15;
         match.projectiles.push({
-          caster: t, team: t.team, x: t.x, y: t.y - 44, target: t.target, speed: 920,
-          r: 14, raw: t.ad, dmgType: "PHYS", col: t.team === 0 ? "#38bdf8" : "#fb923c",
+          caster: t, team: t.team, x: t.x, y: t.y - 86, target: t.target, speed: 920,
+          r: 15, raw: t.ad, dmgType: "PHYS", col: t.team === 0 ? "#38bdf8" : "#fb923c", trail: [],
         });
       }
     });
 
-    // Update Projectiles
     match.projectiles = match.projectiles.filter((p) => {
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 7) p.trail.shift();
       if (p.target) {
         if (!p.target.alive) return false;
         const d = dist(p, p.target);
-        if (d <= p.speed * dt + 14) {
+        if (d <= p.speed * dt + 16) {
           const dealt = damageUnit(p.target, p.raw, p.dmgType, p.caster);
           if (p.eff) applyStatus(p.target, p.eff, p.ccDur || 1.6);
           if (p.isAA && p.caster?.lifesteal > 0) healUnit(p.caster, dealt * p.caster.lifesteal);
@@ -1092,19 +1036,14 @@
       return p.traveled < p.maxRange;
     });
 
-    // Update Zones
     match.zones = match.zones.filter((z) => {
       z.age += dt;
       if (z.kind === "BLAST" && !z.done && z.age >= z.dur) {
         z.done = true;
-        if (z.dmgType !== "NONE") {
-          getEnemyUnitsInRadius(z.team, z.x, z.y, z.r).forEach((u) => {
-            damageUnit(u, z.raw, z.dmgType, z.caster);
-            applyStatus(u, z.eff, z.ccDur || 1.5);
-          });
-        }
+        spawnParticles(z.x, z.y, z.col, 18, 220);
+        if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r).forEach((u) => { damageUnit(u, z.raw, z.dmgType, z.caster); applyStatus(u, z.eff, z.ccDur || 1.5); });
         if (z.heal > 0) match.heroes.filter((a) => a.alive && a.team === z.team && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal));
-      } else if (z.kind === "FIELD") {
+      } else if (z.kind === "FIELD" || z.kind === "SHRINE") {
         z.tick += dt;
         if (z.tick >= 0.5) {
           z.tick -= 0.5;
@@ -1116,106 +1055,137 @@
         if (z.tick >= 0.9) {
           z.tick -= 0.9;
           const e = getNearestEnemy(z.team, z.x, z.y, z.r + 240);
-          if (e) match.projectiles.push({ caster: z.caster, team: z.team, x: z.x, y: z.y - 12, target: e, speed: 860, r: 12, raw: Math.max(28, z.raw * 0.4), dmgType: "MAGIC", col: z.col });
+          if (e) match.projectiles.push({ caster: z.caster, team: z.team, x: z.x, y: z.y - 16, target: e, speed: 860, r: 12, raw: Math.max(28, z.raw * 0.4), dmgType: "MAGIC", col: z.col, trail: [] });
         }
       }
-      return z.age < z.dur + (z.kind === "BLAST" ? 0.2 : 0);
+      return z.age < z.dur + (z.kind === "BLAST" ? 0.25 : 0);
     });
 
-    match.floats = match.floats.filter((f) => { f.age += dt; f.y -= 34 * dt; return f.age < 0.85; });
+    match.particles = match.particles.filter((pt) => {
+      pt.age += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 120 * dt;
+      return pt.age < pt.dur;
+    });
+    match.floats = match.floats.filter((f) => { f.age += dt; f.y -= 38 * dt; return f.age < 0.85; });
     match.pings = match.pings.filter((p) => { p.age += dt; return p.age < 2.8; });
-    match.clickPings = match.clickPings.filter((p) => { p.age += dt; return p.age < 0.4; });
+    match.clickPings = match.clickPings.filter((p) => { p.age += dt; return p.age < 0.45; });
 
-    // Smooth camera follow player
-    match.camX += (match.player.x - match.camX) * Math.min(1, dt * 8);
-    match.camY += (match.player.y - match.camY) * Math.min(1, dt * 8);
+    // Smooth camera follow clamped to map bounds
+    const halfW = canvas.width / 2, halfH = canvas.height / 2;
+    const targetCamX = clamp(match.player.x, Math.min(halfW, match.cfg.w / 2), Math.max(match.cfg.w - halfW, match.cfg.w / 2));
+    const targetCamY = clamp(match.player.y, Math.min(halfH, match.cfg.h / 2), Math.max(match.cfg.h - halfH, match.cfg.h / 2));
+    match.camX += (targetCamX - match.camX) * Math.min(1, dt * 9);
+    match.camY += (targetCamY - match.camY) * Math.min(1, dt * 9);
   }
 
-  // ==================== RENDERING ====================
-  function drawMap() {
-    const c = match.cfg;
-    if (c.mode === "ARAM") {
-      ctx.fillStyle = "#1a3b5c"; ctx.fillRect(0, 0, c.w, c.h);
-      ctx.fillStyle = "#4b4b54"; ctx.fillRect(80, 230, c.w - 160, c.h - 460);
-      ctx.fillStyle = "#bcb6a4"; ctx.fillRect(100, 260, c.w - 200, c.h - 520);
-      ["#7dd3fc", "#38bdf8", "#4ade80", "#fb923c", "#facc15"].forEach((col, i) => {
-        ctx.beginPath(); ctx.arc(680 + i * 560, 550, 110, 0, Math.PI * 2);
-        ctx.fillStyle = col + "33"; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
-      });
-    } else {
-      ctx.fillStyle = "#3d6e44"; ctx.fillRect(0, 0, c.w, c.h);
-      ctx.fillStyle = "rgba(205,222,238,0.55)"; ctx.fillRect(0, 0, 1650, 1650);       // Snowblade
-      ctx.fillStyle = "rgba(35,82,108,0.45)"; ctx.fillRect(2550, 0, 1650, 1650);     // Abyss
-      ctx.fillStyle = "rgba(145,50,40,0.55)"; ctx.fillRect(2550, 2550, 1650, 1650);  // Volcano
-      ctx.beginPath(); ctx.arc(2100, 2100, 680, 0, Math.PI * 2); ctx.fillStyle = "rgba(215,175,92,0.55)"; ctx.fill(); // Pyramid
+  // ==================== STUDIO-GRADE RENDERER ====================
+  function drawShadow(x, y, rx, ry) {
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8, 12, 18, 0.42)"; ctx.fill();
+    ctx.restore();
+  }
 
-      // River
-      ctx.strokeStyle = "rgba(42,144,200,0.82)"; ctx.lineWidth = 200;
-      ctx.beginPath(); ctx.moveTo(300, 300); ctx.lineTo(3900, 3900); ctx.stroke();
-      ctx.strokeStyle = "rgba(96,204,238,0.5)"; ctx.lineWidth = 100; ctx.stroke();
-
-      // 3 Paved Lanes
-      const drawRoad = (pts, w, col) => {
-        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round";
-        ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
-      };
-      [[[420,3600],[420,420],[3600,420]], [[600,3780],[3780,3780],[3780,600]], [[520,3680],[3680,520]]].forEach((pts) => {
-        drawRoad(pts, 285, "#6b614d"); drawRoad(pts, 245, "#c2b596");
-      });
-
-      // Bases
-      ctx.beginPath(); ctx.arc(540, 3660, 520, 0, Math.PI * 2); ctx.fillStyle = "rgba(56,115,160,0.75)"; ctx.fill();
-      ctx.beginPath(); ctx.arc(3660, 540, 520, 0, Math.PI * 2); ctx.fillStyle = "rgba(148,58,58,0.75)"; ctx.fill();
+  function drawLoLChampionBar(h) {
+    const bw = 72, bh = 8, x = h.x - bw / 2, y = h.y - 72;
+    // Outer metallic frame
+    ctx.fillStyle = "#080e16"; ctx.fillRect(x - 16, y - 2, bw + 18, bh + 9);
+    ctx.strokeStyle = h.isPlayer ? "#f0c96b" : "#3a4b5c"; ctx.lineWidth = 1.2;
+    ctx.strokeRect(x - 16, y - 2, bw + 18, bh + 9);
+    // Level box
+    ctx.fillStyle = "#102030"; ctx.fillRect(x - 15, y - 1, 14, bh + 7);
+    ctx.fillStyle = "#f0e6d2"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(h.level, x - 8, y + 9);
+    // HP fill with classic LoL notch ticks
+    const ratio = clamp(h.hp / h.maxHp, 0, 1);
+    ctx.fillStyle = h.isPlayer ? "#22c55e" : (h.team === 0 ? "#0ea5e9" : "#e84057");
+    ctx.fillRect(x, y, bw * ratio, bh);
+    if (h.shield > 0) {
+      const sr = clamp(h.shield / h.maxHp, 0, 1);
+      ctx.fillStyle = "rgba(240,249,255,0.88)";
+      ctx.fillRect(x + bw * clamp(ratio - sr, 0, 1), y, bw * sr, bh);
     }
-
-    // Spawn fountains
-    ctx.beginPath(); ctx.arc(c.blueSpawn.x, c.blueSpawn.y, 150, 0, Math.PI * 2); ctx.fillStyle = "rgba(56,189,248,0.35)"; ctx.fill();
-    ctx.beginPath(); ctx.arc(c.redSpawn.x, c.redSpawn.y, 150, 0, Math.PI * 2); ctx.fillStyle = "rgba(248,113,113,0.35)"; ctx.fill();
-
-    // Bushes
-    c.bushes.forEach((b) => {
-      ctx.fillStyle = "rgba(28,115,52,0.85)"; ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.strokeStyle = "#144522"; ctx.lineWidth = 4; ctx.strokeRect(b.x, b.y, b.w, b.h);
-    });
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    for (let k = 1; k < 5; k++) ctx.fillRect(x + (bw / 5) * k, y, 1, bh);
+    // Resource bar
+    ctx.fillStyle = "#0e1726"; ctx.fillRect(x, y + bh + 1, bw, 3.5);
+    if (h.resMax > 0) {
+      ctx.fillStyle = h.data.stats.resource_type === "ENERGY" ? "#facc15" : h.data.stats.resource_type === "RAGE" ? "#f97316" : "#38bdf8";
+      ctx.fillRect(x, y + bh + 1, bw * clamp(h.res / h.resMax, 0, 1), 3.5);
+    }
+    ctx.fillStyle = "#f8fafc"; ctx.font = "bold 11px sans-serif";
+    ctx.shadowColor = "#000"; ctx.shadowBlur = 3;
+    ctx.fillText(h.data.cn_name, h.x, y - 5);
+    ctx.shadowBlur = 0;
   }
 
-  function drawHpBar(x, y, w, h, ratio, team, shieldRatio = 0) {
-    ctx.fillStyle = "rgba(10,14,22,0.9)"; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
-    ctx.fillStyle = team === 0 ? "#4ade80" : team === 1 ? "#f87171" : "#facc15";
+  function drawSmallHpBar(x, y, w, h, ratio, team) {
+    ctx.fillStyle = "rgba(6,10,16,0.9)"; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = team === 0 ? "#38bdf8" : team === 1 ? "#ef4444" : "#facc15";
     ctx.fillRect(x - w / 2, y, w * clamp(ratio, 0, 1), h);
-    if (shieldRatio > 0) {
-      ctx.fillStyle = "rgba(224,242,254,0.85)";
-      ctx.fillRect(x - w / 2 + w * clamp(ratio - shieldRatio, 0, 1), y, w * clamp(shieldRatio, 0, 1), h);
-    }
   }
 
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(canvas.width / 2 - match.camX, canvas.height / 2 - match.camY);
+    ctx.translate(Math.round(canvas.width / 2 - match.camX), Math.round(canvas.height / 2 - match.camY));
 
-    drawMap();
+    // 1. Studio Hand-Painted Map Backdrop!
+    const mapImg = MAP_IMAGES[match.cfg.mode];
+    if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
+      ctx.drawImage(mapImg, 0, 0, match.cfg.w, match.cfg.h);
+    } else {
+      ctx.fillStyle = "#2b4634"; ctx.fillRect(0, 0, match.cfg.w, match.cfg.h);
+    }
 
-    // Zones
+    // 2. Ground Zones, Rune Circles & Slash Arcs
     match.zones.forEach((z) => {
       ctx.save();
-      ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-      ctx.fillStyle = z.col + "38"; ctx.fill();
-      ctx.strokeStyle = z.col; ctx.lineWidth = 3; ctx.stroke();
-      if (z.kind === "TURRET") {
-        ctx.beginPath(); ctx.arc(z.x, z.y, 18, 0, Math.PI * 2); ctx.fillStyle = z.col; ctx.fill();
+      if (z.kind === "SLASH") {
+        const a = 1 - z.age / z.dur;
+        ctx.translate(z.x, z.y); ctx.rotate(z.ang);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.beginPath(); ctx.arc(0, 0, z.r, -0.75, 0.75);
+        ctx.strokeStyle = z.col; ctx.globalAlpha = a * 0.85; ctx.lineWidth = 14 * a; ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, z.r - 6, -0.65, 0.65);
+        ctx.strokeStyle = "#ffffff"; ctx.globalAlpha = a; ctx.lineWidth = 4 * a; ctx.stroke();
+      } else if (z.kind === "LIGHTNING") {
+        const a = 1 - z.age / z.dur;
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = "#fde047"; ctx.globalAlpha = a; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(z.x, z.y - 260); ctx.lineTo(z.x - 14, z.y - 130); ctx.lineTo(z.x + 12, z.y - 50); ctx.lineTo(z.x, z.y); ctx.stroke();
+        ctx.beginPath(); ctx.arc(z.x, z.y, 44 * (1 - a * 0.4), 0, Math.PI * 2); ctx.stroke();
+      } else if (z.kind === "SHRINE") {
+        const shImg = WORLD_SPRITES.shrine_lotus;
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(74, 222, 128, 0.16)"; ctx.fill();
+        ctx.strokeStyle = "#4ade80"; ctx.lineWidth = 2.5; ctx.stroke();
+        if (shImg.complete && shImg.naturalWidth > 0) ctx.drawImage(shImg, z.x - 42, z.y - 46, 84, 84);
+      } else {
+        const prog = clamp(z.age / Math.max(0.05, z.dur), 0, 1);
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = z.col + "2b"; ctx.fill();
+        if (z.kind === "BLAST") {
+          ctx.beginPath(); ctx.arc(z.x, z.y, z.r * prog, 0, Math.PI * 2);
+          ctx.fillStyle = z.col + "48"; ctx.fill();
+        }
+        ctx.strokeStyle = z.col; ctx.lineWidth = 3; ctx.stroke();
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 0.72, z.age * 2, z.age * 2 + Math.PI * 1.4);
+        ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 2; ctx.stroke();
+        if (z.kind === "TURRET" && WORLD_SPRITES.shrine_lotus.complete) {
+          ctx.drawImage(WORLD_SPRITES.shrine_lotus, z.x - 28, z.y - 34, 56, 56);
+        }
       }
       ctx.restore();
     });
 
-    // Click pings
+    // Move click indicator
     match.clickPings.forEach((p) => {
-      const t = p.age / 0.4;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 12 + t * 22, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(74,222,128,${1 - t})`; ctx.lineWidth = 2.5; ctx.stroke();
+      const t = p.age / 0.45;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 10 + t * 24, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(74, 222, 128, ${1 - t})`; ctx.lineWidth = 2.5; ctx.stroke();
     });
 
-    // Y-sorted renderables (Towers, Monsters, Minions, Heroes)
+    // 3. Y-Sorted Real Sprites (Turrets, Nexuses, Bosses, Minions, Heroes!)
     const entities = [
       ...match.towers.filter((t) => t.alive),
       ...match.monsters.filter((m) => m.alive),
@@ -1225,92 +1195,146 @@
 
     entities.forEach((u) => {
       if (u.kind === "TOWER" || u.kind === "NEXUS") {
-        const col = u.team === 0 ? "#38bdf8" : "#f87171";
-        if (!u.nexus) {
+        // Show LoL-style turret range indicator when player approaches enemy tower!
+        if (!u.nexus && u.team !== match.player.team && dist(u, match.player) < 580) {
           ctx.beginPath(); ctx.arc(u.x, u.y, 430, 0, Math.PI * 2);
-          ctx.strokeStyle = u.team === 0 ? "rgba(56,189,248,0.12)" : "rgba(248,113,113,0.15)"; ctx.lineWidth = 2; ctx.stroke();
+          ctx.strokeStyle = u.target === match.player ? "rgba(239,68,68,0.65)" : "rgba(251,146,60,0.28)";
+          ctx.lineWidth = u.target === match.player ? 3.5 : 2; ctx.stroke();
         }
-        ctx.fillStyle = "#9ca3af"; ctx.fillRect(u.x - (u.nexus ? 38 : 22), u.y - (u.nexus ? 40 : 28), u.nexus ? 76 : 44, u.nexus ? 56 : 44);
-        ctx.strokeStyle = "#18181b"; ctx.lineWidth = 3; ctx.strokeRect(u.x - (u.nexus ? 38 : 22), u.y - (u.nexus ? 40 : 28), u.nexus ? 76 : 44, u.nexus ? 56 : 44);
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.moveTo(u.x - 34, u.y - 26); ctx.lineTo(u.x + 34, u.y - 26); ctx.lineTo(u.x, u.y - 58); ctx.closePath(); ctx.fill(); ctx.stroke();
+        drawShadow(u.x, u.y + 8, u.nexus ? 70 : 44, u.nexus ? 30 : 20);
+        const sp = u.nexus
+          ? (u.team === 0 ? WORLD_SPRITES.nexus_blue : WORLD_SPRITES.nexus_red)
+          : (u.team === 0 ? WORLD_SPRITES.turret_blue : WORLD_SPRITES.turret_red);
+        const sz = u.nexus ? 176 : 136;
+        if (sp.complete && sp.naturalWidth > 0) {
+          ctx.save();
+          if (u.hitFlash > 0.15) ctx.filter = "brightness(1.4)";
+          ctx.drawImage(sp, u.x - sz / 2, u.y - sz + 26, sz, sz);
+          ctx.restore();
+        }
         if (u.target && u.target.alive) {
-          ctx.strokeStyle = "rgba(239,68,68,0.45)"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(u.x, u.y - 50); ctx.lineTo(u.target.x, u.target.y); ctx.stroke();
+          ctx.save(); ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = u.team === 0 ? "rgba(56,189,248,0.6)" : "rgba(248,113,113,0.7)";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(u.x, u.y - 96); ctx.lineTo(u.target.x, u.target.y - 16); ctx.stroke();
+          ctx.restore();
         }
-        drawHpBar(u.x, u.y - 72, u.nexus ? 110 : 76, 8, u.hp / u.maxHp, u.team);
+        drawSmallHpBar(u.x, u.y - (u.nexus ? 142 : 114), u.nexus ? 120 : 82, 9, u.hp / u.maxHp, u.team);
       } else if (u.kind === "JUNGLE") {
-        const col = u.monsterKind === "BLUE_BUFF" ? "#38bdf8" : u.monsterKind === "RED_BUFF" ? "#fb923c" : u.monsterKind === "DRAKE" ? "#34d399" : u.monsterKind === "BARON" ? "#c084fc" : "#94a3b8";
-        ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
-        ctx.strokeStyle = "#18181b"; ctx.lineWidth = 3; ctx.stroke();
-        drawHpBar(u.x, u.y - u.r - 18, 72, 7, u.hp / u.maxHp, 2);
-        ctx.fillStyle = "#fef08a"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-        ctx.fillText(u.name, u.x, u.y - u.r - 24);
+        const spMap = {
+          BLUE_BUFF: WORLD_SPRITES.monster_blue_buff,
+          RED_BUFF: WORLD_SPRITES.monster_red_buff,
+          WOLF: WORLD_SPRITES.monster_wolf,
+          DRAKE: WORLD_SPRITES.monster_drake,
+          BARON: WORLD_SPRITES.monster_baron,
+        };
+        const sp = spMap[u.monsterKind] || WORLD_SPRITES.monster_wolf;
+        const sz = u.monsterKind === "BARON" ? 164 : u.monsterKind === "DRAKE" ? 148 : u.monsterKind === "WOLF" ? 96 : 122;
+        const hover = (u.monsterKind === "DRAKE" || u.monsterKind === "RED_BUFF") ? Math.sin(match.elapsed * 3.5) * 6 : 0;
+        drawShadow(u.x, u.y + 10, sz * 0.34, sz * 0.14);
+        if (sp.complete && sp.naturalWidth > 0) {
+          ctx.save();
+          if (u.hitFlash > 0.15) ctx.filter = "brightness(1.4)";
+          ctx.drawImage(sp, u.x - sz / 2, u.y - sz + 20 + hover, sz, sz);
+          ctx.restore();
+        }
+        drawSmallHpBar(u.x, u.y - sz + 14 + hover, u.monsterKind === "BARON" || u.monsterKind === "DRAKE" ? 105 : 74, 8, u.hp / u.maxHp, 2);
+        ctx.fillStyle = "#fde68a"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+        ctx.shadowColor = "#000"; ctx.shadowBlur = 3;
+        ctx.fillText(u.name, u.x, u.y - sz + 8 + hover);
+        ctx.shadowBlur = 0;
       } else if (u.kind === "MINION") {
-        ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, Math.PI * 2);
-        ctx.fillStyle = u.team === 0 ? "#2563eb" : "#dc2626"; ctx.fill();
-        ctx.strokeStyle = "#111827"; ctx.lineWidth = 2; ctx.stroke();
-        drawHpBar(u.x, u.y - u.r - 10, 28, 4, u.hp / u.maxHp, u.team);
+        const key = `minion_${u.team === 0 ? "blue" : "red"}_${u.mtype.toLowerCase()}`;
+        const sp = WORLD_SPRITES[key];
+        const sz = u.mtype === "CANNON" ? 64 : 50;
+        const bob = -Math.abs(Math.sin(u.bob)) * 3.5;
+        drawShadow(u.x, u.y + 6, sz * 0.3, sz * 0.13);
+        if (sp && sp.complete && sp.naturalWidth > 0) {
+          ctx.save();
+          ctx.translate(u.x, u.y); ctx.scale(u.fx < 0 ? -1 : 1, 1);
+          ctx.drawImage(sp, -sz / 2, -sz + 14 + bob, sz, sz);
+          ctx.restore();
+        }
+        drawSmallHpBar(u.x, u.y - sz + 8, 34, 4.5, u.hp / u.maxHp, u.team);
       } else if (u.kind === "HERO") {
-        // Team & Buff rings
-        ctx.beginPath(); ctx.arc(u.x, u.y + 14, 24, 0, Math.PI * 2);
-        ctx.strokeStyle = u.isPlayer ? "#fde047" : (u.team === 0 ? "#38bdf8" : "#f87171"); ctx.lineWidth = 3; ctx.stroke();
-        if (u.blueBuff > 0) { ctx.beginPath(); ctx.arc(u.x, u.y + 14, 29, 0, Math.PI * 2); ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke(); }
-        if (u.redBuff > 0) { ctx.beginPath(); ctx.arc(u.x, u.y + 14, 33, 0, Math.PI * 2); ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 2; ctx.stroke(); }
-        if (u.baronBuff > 0) { ctx.beginPath(); ctx.arc(u.x, u.y + 14, 37, 0, Math.PI * 2); ctx.strokeStyle = "#c084fc"; ctx.lineWidth = 2.5; ctx.stroke(); }
+        drawShadow(u.x, u.y + 10, 26, 11);
+        // Subtle selection / buff ground rings
+        ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 28, 12, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = u.isPlayer ? "rgba(250,204,21,0.9)" : (u.team === 0 ? "rgba(56,189,248,0.55)" : "rgba(232,64,87,0.6)");
+        ctx.lineWidth = u.isPlayer ? 2.8 : 2; ctx.stroke();
+        if (u.blueBuff > 0) { ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 34, 15, 0, 0, Math.PI * 2); ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.stroke(); }
+        if (u.redBuff > 0) { ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 38, 17, 0, 0, Math.PI * 2); ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 2; ctx.stroke(); }
+        if (u.baronBuff > 0) { ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 42, 19, 0, 0, Math.PI * 2); ctx.strokeStyle = "#c084fc"; ctx.lineWidth = 2.5; ctx.stroke(); }
 
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.globalAlpha = u.status.stealth > 0 ? 0.45 : 1;
+        ctx.globalAlpha = u.status.stealth > 0 ? 0.42 : 1;
+        if (u.hitFlash > 0.15) ctx.filter = "brightness(1.45)";
         const flip = u.fx < -0.1 ? -1 : 1;
-        ctx.translate(u.x, u.y);
-        ctx.scale(flip, 1);
+        ctx.translate(u.x, u.y); ctx.scale(flip, 1);
         const sheet = getAnimSheet(u.heroId);
+        const drawSz = 78;
         if (sheet && sheet.complete && sheet.naturalWidth >= 512) {
           const fps = u.animState >= 1 ? 8 : 4;
           const colFrame = Math.floor(u.animTimer * fps) % 4;
-          ctx.drawImage(sheet, colFrame * 128, u.animState * 128, 128, 128, -32, -42, 64, 64);
+          ctx.drawImage(sheet, colFrame * 128, u.animState * 128, 128, 128, -drawSz / 2, -drawSz + 18, drawSz, drawSz);
         } else {
           const img = getHeroImg(u.heroId);
           const bob = -Math.abs(Math.sin(u.walkBob)) * 5;
-          if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -32, -42 + bob, 64, 64);
+          if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, -drawSz / 2, -drawSz + 18 + bob, drawSz, drawSz);
         }
         ctx.restore();
 
         if (u.recalling) {
-          ctx.beginPath(); ctx.arc(u.x, u.y + 14, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - u.recallTimer / 4));
+          ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 38, 16, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - u.recallTimer / 4));
           ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4; ctx.stroke();
         }
-        drawHpBar(u.x, u.y - 54, 58, 7, u.hp / u.maxHp, u.team, u.shield / u.maxHp);
-        ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-        ctx.fillText(`Lv${u.level} ${u.data.cn_name}`, u.x, u.y - 60);
+        drawLoLChampionBar(u);
       }
     });
 
-    // Projectiles
+    // 4. Glowing Additive Spell Projectiles & Motion Trails
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
     match.projectiles.forEach((p) => {
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(16, Math.max(6, p.r * 0.45)), 0, Math.PI * 2);
-      ctx.fillStyle = p.col || "#fff"; ctx.fill();
-      ctx.strokeStyle = "#111827"; ctx.lineWidth = 2; ctx.stroke();
+      if (p.trail && p.trail.length > 1) {
+        ctx.beginPath();
+        p.trail.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+        ctx.strokeStyle = p.col || "#60a5fa"; ctx.lineWidth = Math.min(12, Math.max(4, p.r * 0.35)); ctx.lineCap = "round"; ctx.stroke();
+      }
+      const rad = Math.min(16, Math.max(7, p.r * 0.44));
+      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 1.45, 0, Math.PI * 2);
+      ctx.fillStyle = (p.col || "#60a5fa") + "55"; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+      ctx.fillStyle = p.col || "#60a5fa"; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff"; ctx.fill();
     });
 
-    // Tactical Pings
+    // 5. Particles
+    match.particles.forEach((pt) => {
+      const a = clamp(1 - pt.age / pt.dur, 0, 1);
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * a, 0, Math.PI * 2);
+      ctx.fillStyle = pt.col; ctx.fill();
+    });
+    ctx.restore();
+
+    // 6. Tactical Pings & Floating Combat Numbers
     match.pings.forEach((p) => {
-      const a = 1 - p.age / 2.8;
-      const r = 22 + ((p.age * 110) % 75);
+      const a = 1 - p.age / 2.8, r = 24 + ((p.age * 115) % 78);
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.strokeStyle = p.col; ctx.globalAlpha = a; ctx.lineWidth = 3.5; ctx.stroke();
       ctx.fillStyle = p.col; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(p.label, p.x, p.y - 24);
+      ctx.fillText(p.label, p.x, p.y - 26);
       ctx.globalAlpha = 1;
     });
 
-    // Floating Damage / Heal Texts
     match.floats.forEach((f) => {
-      ctx.globalAlpha = Math.max(0, 1 - f.age / 0.85);
-      ctx.fillStyle = f.color; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+      ctx.globalAlpha = clamp(1 - f.age / 0.85, 0, 1);
+      ctx.fillStyle = f.color; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+      ctx.shadowColor = "#000"; ctx.shadowBlur = 4;
       ctx.fillText(f.text, f.x, f.y);
-      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
     });
 
     ctx.restore();
@@ -1319,24 +1343,37 @@
   }
 
   function renderMinimap() {
-    const c = match.cfg;
-    mctx.fillStyle = "#0b131d"; mctx.fillRect(0, 0, 160, 160);
-    const sx = 160 / c.w, sy = 160 / c.h;
+    const c = match.cfg, mw = 176, mh = 176;
+    const mapImg = MAP_IMAGES[c.mode];
+    if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
+      mctx.drawImage(mapImg, 0, 0, mw, mh);
+      mctx.fillStyle = "rgba(4, 10, 18, 0.25)"; mctx.fillRect(0, 0, mw, mh);
+    } else {
+      mctx.fillStyle = "#0b131d"; mctx.fillRect(0, 0, mw, mh);
+    }
+    const sx = mw / c.w, sy = mh / c.h;
+
+    // Camera viewport white box (classic LoL minimap!)
+    const vx = (match.camX - canvas.width / 2) * sx, vy = (match.camY - canvas.height / 2) * sy;
+    mctx.strokeStyle = "rgba(255,255,255,0.82)"; mctx.lineWidth = 1.3;
+    mctx.strokeRect(vx, vy, canvas.width * sx, canvas.height * sy);
 
     match.monsters.forEach((jm) => {
       if (!jm.alive) return;
-      mctx.fillStyle = jm.monsterKind === "BARON" ? "#c084fc" : jm.monsterKind === "DRAKE" ? "#34d399" : jm.monsterKind === "BLUE_BUFF" ? "#38bdf8" : "#fb923c";
-      mctx.beginPath(); mctx.arc(jm.x * sx, jm.y * sy, jm.monsterKind === "BARON" || jm.monsterKind === "DRAKE" ? 4.5 : 3, 0, Math.PI * 2); mctx.fill();
+      mctx.fillStyle = jm.monsterKind === "BARON" ? "#d8b4fe" : jm.monsterKind === "DRAKE" ? "#34d399" : jm.monsterKind === "BLUE_BUFF" ? "#38bdf8" : "#fb923c";
+      mctx.beginPath(); mctx.arc(jm.x * sx, jm.y * sy, jm.monsterKind === "BARON" || jm.monsterKind === "DRAKE" ? 4.8 : 3, 0, Math.PI * 2); mctx.fill();
     });
     match.towers.forEach((t) => {
       if (!t.alive) return;
-      mctx.fillStyle = t.team === 0 ? "#38bdf8" : "#f87171";
-      mctx.fillRect(t.x * sx - 3, t.y * sy - 3, 6, 6);
+      mctx.fillStyle = t.team === 0 ? "#38bdf8" : "#f43f5e";
+      mctx.fillRect(t.x * sx - 3.5, t.y * sy - 3.5, 7, 7);
+      mctx.strokeStyle = "#000"; mctx.lineWidth = 1; mctx.strokeRect(t.x * sx - 3.5, t.y * sy - 3.5, 7, 7);
     });
     match.heroes.forEach((h) => {
       if (!h.alive) return;
-      mctx.fillStyle = h.isPlayer ? "#fde047" : (h.team === 0 ? "#4ade80" : "#ef4444");
-      mctx.beginPath(); mctx.arc(h.x * sx, h.y * sy, h.isPlayer ? 4.5 : 3.2, 0, Math.PI * 2); mctx.fill();
+      mctx.fillStyle = h.isPlayer ? "#fde047" : (h.team === 0 ? "#22c55e" : "#ef4444");
+      mctx.beginPath(); mctx.arc(h.x * sx, h.y * sy, h.isPlayer ? 5 : 3.6, 0, Math.PI * 2); mctx.fill();
+      mctx.strokeStyle = "#000"; mctx.lineWidth = 1.2; mctx.stroke();
     });
     match.pings.forEach((p) => {
       mctx.strokeStyle = p.col; mctx.lineWidth = 2;
@@ -1351,25 +1388,34 @@
     document.getElementById("blue-kills").textContent = match.blueKills;
     document.getElementById("red-kills").textContent = match.redKills;
     document.getElementById("match-clock").textContent = `${mins}:${secs}`;
-    document.getElementById("hud-kda").textContent = `Lv.${p.level} | ${p.kills}/${p.deaths}/${p.assists} | CS ${p.cs} | 龍魂x${p.drakeStacks}`;
+    document.getElementById("hud-kda").textContent = `${p.kills}/${p.deaths}/${p.assists} | CS ${p.cs} | 龍魂x${p.drakeStacks}`;
+    document.getElementById("hud-lvl-badge").textContent = p.level;
 
     document.getElementById("hp-fill").style.width = `${(p.hp / p.maxHp) * 100}%`;
     document.getElementById("hp-text").textContent = p.alive ? `${Math.round(p.hp)} / ${Math.round(p.maxHp)}` : `復活倒數 ${p.respawnTimer.toFixed(1)}s`;
     document.getElementById("mp-fill").style.width = p.resMax > 0 ? `${(p.res / p.resMax) * 100}%` : "100%";
+    document.getElementById("mp-text").textContent = p.resMax > 0 ? `${Math.round(p.res)} / ${Math.round(p.resMax)}` : "無消耗";
+    document.getElementById("hud-gold-pill").textContent = `💰 ${Math.round(p.gold)}`;
 
-    const buffs = `${p.blueBuff > 0 ? " [藍Buff]" : ""}${p.redBuff > 0 ? " [紅Buff]" : ""}${p.baronBuff > 0 ? " [巴龍]" : ""}`;
-    document.getElementById("hud-stats-line").textContent = `💰 ${Math.round(p.gold)}G | 裝備 ${p.items.length}/6 | AD ${Math.round(p.ad)} / AP ${Math.round(p.ap)}${buffs}`;
+    // 6-slot Item icons
+    const slots = document.getElementById("hud-items-grid").children;
+    for (let i = 0; i < 6; i++) {
+      if (p.items[i]) {
+        slots[i].className = "item-slot filled";
+        slots[i].textContent = p.items[i].cn_name.slice(0, 2);
+        slots[i].title = `${p.items[i].cn_name}: ${p.items[i].desc}`;
+      } else {
+        slots[i].className = "item-slot";
+        slots[i].textContent = "";
+      }
+    }
 
     for (let i = 1; i <= 4; i++) {
       const btn = document.getElementById(`sk-${i}`);
       const cd = p.cds[i];
-      if (i === 4 && p.level < 6) {
-        btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = "Lv.6";
-      } else if (cd > 0) {
-        btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = `${cd.toFixed(1)}s`;
-      } else {
-        btn.classList.remove("on-cd"); btn.querySelector(".sname").textContent = p.data.skills[i].name.slice(0, 4);
-      }
+      if (i === 4 && p.level < 6) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = "Lv.6"; }
+      else if (cd > 0) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = `${cd.toFixed(1)}s`; }
+      else { btn.classList.remove("on-cd"); btn.querySelector(".sname").textContent = p.data.skills[i].name.slice(0, 4); }
     }
     const smBtn = document.getElementById("sk-smite");
     if (p.smiteCd > 0) { smBtn.classList.add("on-cd"); smBtn.querySelector(".sname").textContent = `${p.smiteCd.toFixed(1)}s`; }
@@ -1384,7 +1430,7 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // ==================== CONTROLS & INPUTS ====================
+  // ==================== INPUTS ====================
   function renderShop() {
     if (!match) return;
     document.getElementById("shop-gold").textContent = `目前金幣：${Math.round(match.player.gold)}G（已裝備 ${match.player.items.length}/6）`;
@@ -1401,16 +1447,13 @@
   }
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  canvas.addEventListener("mousemove", (e) => {
-    mouse.x = e.clientX; mouse.y = e.clientY;
-    if (match) { mouse.worldX = mouse.x - canvas.width / 2 + match.camX; mouse.worldY = mouse.y - canvas.height / 2 + match.camY; }
-  });
+  canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
   canvas.addEventListener("mousedown", (e) => {
     if (!match || !match.player.alive) return;
     const wx = e.clientX - canvas.width / 2 + match.camX;
     const wy = e.clientY - canvas.height / 2 + match.camY;
     if (e.button === 2 || (!isMobileMode && e.button === 0)) {
-      let tgt = getNearestEnemy(match.player.team, wx, wy, 72) || getNearestJungle(wx, wy, 72);
+      let tgt = getNearestEnemy(match.player.team, wx, wy, 76) || getNearestJungle(wx, wy, 76);
       if (tgt) { match.player.atkTarget = tgt; match.player.moveTarget = null; }
       else {
         match.player.atkTarget = null;
@@ -1420,11 +1463,9 @@
     }
   });
 
-  function smartAimPos(idx) {
+  function smartAimPos() {
     const p = match.player;
-    if (!isMobileMode && (mouse.x !== 0 || mouse.y !== 0)) {
-      return { x: mouse.x - canvas.width / 2 + match.camX, y: mouse.y - canvas.height / 2 + match.camY };
-    }
+    if (!isMobileMode && (mouse.x !== 0 || mouse.y !== 0)) return { x: mouse.x - canvas.width / 2 + match.camX, y: mouse.y - canvas.height / 2 + match.camY };
     const tgt = getNearestEnemy(p.team, p.x, p.y, 620) || getNearestJungle(p.x, p.y, 520);
     return tgt ? { x: tgt.x, y: tgt.y } : { x: p.x + p.fx * 320, y: p.y + p.fy * 320 };
   }
@@ -1432,8 +1473,7 @@
   window.addEventListener("keydown", (e) => {
     keysDown.add(e.code);
     if (!match || elGame.style.display === "none") return;
-    const p = match.player;
-    const aim = smartAimPos(1);
+    const p = match.player, aim = smartAimPos();
     if (e.code === "KeyQ") castSkill(p, 1, aim.x, aim.y);
     else if (e.code === "KeyW") castSkill(p, 2, aim.x, aim.y);
     else if (e.code === "KeyE") castSkill(p, 3, aim.x, aim.y);
@@ -1454,13 +1494,7 @@
   });
   window.addEventListener("keyup", (e) => keysDown.delete(e.code));
 
-  for (let i = 1; i <= 4; i++) {
-    document.getElementById(`sk-${i}`).onclick = () => {
-      if (!match) return;
-      const aim = smartAimPos(i);
-      castSkill(match.player, i, aim.x, aim.y);
-    };
-  }
+  for (let i = 1; i <= 4; i++) document.getElementById(`sk-${i}`).onclick = () => { if (match) { const a = smartAimPos(); castSkill(match.player, i, a.x, a.y); } };
   document.getElementById("sk-smite").onclick = () => match && castSmite(match.player);
   document.getElementById("sk-recall").onclick = () => {
     if (!match) return;
@@ -1468,6 +1502,7 @@
     else { match.player.recalling = true; match.player.recallTimer = 4; match.player.moveTarget = null; }
   };
   document.getElementById("btn-shop").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
+  document.getElementById("hud-gold-pill").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
   document.getElementById("btn-close-shop").onclick = () => { document.getElementById("shop-modal").style.display = "none"; };
   document.getElementById("btn-toggle-ctrl").onclick = () => {
     isMobileMode = !isMobileMode;
@@ -1476,14 +1511,11 @@
   document.getElementById("btn-exit").onclick = () => window.gameApi.returnToLobby();
   document.getElementById("btn-start-match").onclick = startMatch;
 
-  // Virtual Joystick Touch / Drag
-  const joyBase = document.getElementById("joy-base");
-  const joyKnob = document.getElementById("joy-knob");
+  const joyBase = document.getElementById("joy-base"), joyKnob = document.getElementById("joy-knob");
   let joyActive = false;
-  function updateJoy(clientX, clientY) {
+  function updateJoy(cx0, cy0) {
     const rect = joyBase.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-    let dx = clientX - cx, dy = clientY - cy;
+    let dx = cx0 - (rect.left + rect.width / 2), dy = cy0 - (rect.top + rect.height / 2);
     const maxR = 44, d = Math.hypot(dx, dy);
     if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
     joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -1502,7 +1534,6 @@
     if (tgt) { p.atkTarget = tgt; p.moveTarget = null; }
   };
 
-  // Minimap click to walk there
   miniCanvas.addEventListener("click", (e) => {
     if (!match || !match.player.alive) return;
     const r = miniCanvas.getBoundingClientRect();
@@ -1522,13 +1553,10 @@
         OMW: { label: "🏃 正在路上！", col: "#4ade80", freq: 780 },
       }[type];
       match.pings.push({ x: x ?? match.player.x, y: y ?? match.player.y, label: meta.label, col: meta.col, age: 0 });
-      playTone(meta.freq, 0.16, 0.08);
+      playTone(meta.freq, 0.16, 0.07);
       showBanner(`你發出了訊號：${meta.label}`);
     },
-    voice(txt) {
-      playTone(587, 0.15, 0.07);
-      showBanner(`📢 你：${txt}`);
-    },
+    voice(txt) { playTone(587, 0.15, 0.07); showBanner(`📢 你：${txt}`); },
     returnToLobby() {
       if (rafId) cancelAnimationFrame(rafId);
       match = null;

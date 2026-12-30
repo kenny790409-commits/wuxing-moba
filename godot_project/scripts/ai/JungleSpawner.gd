@@ -14,14 +14,14 @@ func setup(p_arena: Node) -> void:
 		return
 
 	camp_defs = [
-		{"id": "blue_side_blue", "kind": "BLUE_BUFF", "pos": Vector2(1150, 2150), "initial": 8.0, "respawn": 95.0},
-		{"id": "blue_side_red",  "kind": "RED_BUFF",  "pos": Vector2(2150, 3150), "initial": 8.0, "respawn": 95.0},
-		{"id": "blue_wolves",    "kind": "WOLF_CAMP", "pos": Vector2(1180, 2950), "initial": 6.0, "respawn": 60.0},
-		{"id": "red_side_blue",  "kind": "BLUE_BUFF", "pos": Vector2(3050, 2050), "initial": 8.0, "respawn": 95.0},
-		{"id": "red_side_red",   "kind": "RED_BUFF",  "pos": Vector2(2050, 1050), "initial": 8.0, "respawn": 95.0},
-		{"id": "red_wolves",     "kind": "WOLF_CAMP", "pos": Vector2(3020, 1250), "initial": 6.0, "respawn": 60.0},
-		{"id": "drake_pit",      "kind": "ELEMENTAL_DRAKE", "pos": Vector2(2920, 2920), "initial": 35.0, "respawn": 150.0},
-		{"id": "baron_pit",      "kind": "BARON_BEAST",     "pos": Vector2(1280, 1280), "initial": 90.0, "respawn": 210.0},
+		{"id": "blue_side_blue", "kind": "BLUE_BUFF", "pos": Vector2(1092, 2352), "initial": 8.0, "respawn": 95.0},
+		{"id": "blue_side_red",  "kind": "RED_BUFF",  "pos": Vector2(2142, 3108), "initial": 8.0, "respawn": 95.0},
+		{"id": "blue_wolves",    "kind": "WOLF_CAMP", "pos": Vector2(1638, 3276), "initial": 6.0, "respawn": 60.0},
+		{"id": "red_side_blue",  "kind": "BLUE_BUFF", "pos": Vector2(3066, 1890), "initial": 8.0, "respawn": 95.0},
+		{"id": "red_side_red",   "kind": "RED_BUFF",  "pos": Vector2(2016, 1050), "initial": 8.0, "respawn": 95.0},
+		{"id": "red_wolves",     "kind": "WOLF_CAMP", "pos": Vector2(2562, 924),  "initial": 6.0, "respawn": 60.0},
+		{"id": "drake_pit",      "kind": "ELEMENTAL_DRAKE", "pos": Vector2(2814, 2940), "initial": 35.0, "respawn": 150.0},
+		{"id": "baron_pit",      "kind": "BARON_BEAST",     "pos": Vector2(1386, 1302), "initial": 90.0, "respawn": 210.0},
 	]
 	for c in camp_defs:
 		respawn_timers[c["id"]] = float(c["initial"])

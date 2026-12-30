@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Generates 200 distinct 2-head-tall Q-chibi pixel-art hero sprites (32x32 pixel grid
-upscaled nearest-neighbor to 128x128 for crisp pixel-art rendering in Godot 4),
-matching the charming dark-outlined chibi pixel style of reference image 2!
-Also creates 8 faction emblems and a 20x10 master contact sheet preview.
+Upgraded 64x64 HD Q-Chibi Pixel Art Sprite Generator (upscaled 2x nearest to 128x128)
+for all 200 Heroes of 《五行靈域：百將亂鬥》.
+Replaces the blocky 32x32 squares with smooth rounded chibi proportions, shaded silk robes,
+expressive anime-pixel eyes, flowing hair locks, ornate hats & weapons, and soft dark outlines
+matching Reference Image 2 & chibi_heroes_concept.jpg!
 """
 
 import json
-import random
+import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -18,21 +19,23 @@ SPRITES_DIR = ROOT / "godot_project" / "assets" / "sprites" / "heroes"
 UI_DIR = ROOT / "godot_project" / "assets" / "ui"
 CONCEPT_DIR = ROOT / "godot_project" / "assets" / "concept"
 
-OUTLINE = (32, 24, 38, 255)
-SHADOW = (20, 24, 34, 90)
+OUTLINE = (34, 26, 40, 255)
+SHADOW = (18, 22, 32, 95)
+
 SKIN_TONES = [
-    (255, 224, 196, 255),
-    (248, 212, 180, 255),
-    (240, 198, 165, 255),
-    (255, 232, 212, 255),
+    (255, 226, 200, 255),
+    (250, 214, 184, 255),
+    (242, 200, 168, 255),
+    (255, 234, 214, 255),
 ]
 HAIR_COLORS = [
-    (36, 30, 44, 255),
-    (68, 46, 36, 255),
-    (232, 240, 248, 255),
-    (112, 52, 48, 255),
-    (42, 74, 98, 255),
-    (186, 152, 92, 255),
+    (40, 34, 52, 255),
+    (74, 48, 38, 255),
+    (226, 236, 248, 255),
+    (128, 46, 44, 255),
+    (38, 72, 102, 255),
+    (184, 146, 84, 255),
+    (52, 86, 62, 255),
 ]
 
 
@@ -51,6 +54,10 @@ def shade(rgba, factor):
     )
 
 
+def blend(c1, c2, t):
+    return tuple(int(c1[i] * (1 - t) + c2[i] * t) for i in range(4))
+
+
 def add_pixel_outline(img, outline_color=OUTLINE):
     w, h = img.size
     src = img.load()
@@ -61,293 +68,291 @@ def add_pixel_outline(img, outline_color=OUTLINE):
             if src[x, y][3] == 0:
                 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                     nx, ny = x + dx, y + dy
-                    if 0 <= nx < w and 0 <= ny < h and src[nx, ny][3] > 200:
+                    if 0 <= nx < w and 0 <= ny < h and src[nx, ny][3] > 210:
                         dst[x, y] = outline_color
                         break
     return out
 
 
-def draw_hat(draw, hat, pri, sec, acc, hair):
+def draw_hd_hat(draw, hat, pri, sec, acc, hair):
+    acc_hi = shade(acc, 1.25)
+    pri_sh = shade(pri, 0.78)
+    hair_hi = shade(hair, 1.22)
     if hat == "topknot":
-        draw.rectangle([13, 2, 18, 6], fill=hair)
-        draw.rectangle([12, 5, 19, 6], fill=acc)
-        draw.point((15, 3), fill=acc)
+        draw.ellipse([26, 4, 38, 14], fill=hair)
+        draw.ellipse([28, 5, 35, 9], fill=hair_hi)
+        draw.rounded_rectangle([24, 11, 40, 15], radius=2, fill=acc)
+        draw.rectangle([30, 7, 34, 10], fill=acc_hi)
+        draw.line([(20, 13), (44, 13)], fill=acc)
     elif hat == "crown":
-        draw.rectangle([11, 3, 20, 7], fill=acc)
-        for x in (11, 14, 17, 20):
-            draw.line([(x, 1), (x, 4)], fill=acc)
-        draw.point((15, 5), fill=pri)
-        draw.point((16, 5), fill=pri)
+        draw.polygon([(20, 15), (22, 5), (27, 11), (32, 3), (37, 11), (42, 5), (44, 15)], fill=acc)
+        draw.rectangle([20, 13, 44, 16], fill=shade(acc, 0.82))
+        draw.ellipse([30, 9, 34, 13], fill=pri)
     elif hat == "bamboo_hat":
-        draw.polygon([(15, 1), (6, 8), (25, 8)], fill=(214, 178, 108, 255))
-        draw.line([(8, 7), (23, 7)], fill=shade((214, 178, 108, 255), 0.78))
-        draw.line([(12, 4), (19, 4)], fill=acc)
+        draw.polygon([(32, 3), (10, 18), (54, 18)], fill=(218, 182, 112, 255))
+        draw.polygon([(32, 5), (14, 17), (50, 17)], fill=(232, 198, 128, 255))
+        draw.line([(12, 17), (52, 17)], fill=(158, 120, 62, 255), width=2)
+        draw.rectangle([24, 11, 40, 14], fill=acc)
     elif hat == "lotus_hairpin":
-        draw.rectangle([9, 5, 12, 9], fill=hair)
-        draw.rectangle([19, 5, 22, 9], fill=hair)
-        draw.rectangle([9, 4, 11, 6], fill=acc)
-        draw.rectangle([20, 4, 22, 6], fill=acc)
-        draw.line([(13, 4), (18, 4)], fill=acc)
+        draw.ellipse([16, 10, 25, 20], fill=hair)
+        draw.ellipse([39, 10, 48, 20], fill=hair)
+        draw.ellipse([17, 9, 23, 15], fill=acc)
+        draw.ellipse([41, 9, 47, 15], fill=acc)
+        draw.arc([22, 7, 42, 16], 180, 360, fill=acc_hi, width=2)
     elif hat == "helmet":
-        draw.rectangle([9, 4, 22, 10], fill=pri)
-        draw.rectangle([10, 3, 21, 5], fill=shade(pri, 1.15))
-        draw.rectangle([14, 1, 17, 6], fill=acc)
+        draw.pieslice([17, 7, 47, 26], 180, 360, fill=pri)
+        draw.pieslice([20, 9, 44, 24], 180, 360, fill=shade(pri, 1.18))
+        draw.rectangle([17, 16, 47, 19], fill=sec)
+        draw.polygon([(32, 2), (28, 13), (36, 13)], fill=acc)
     elif hat == "hood":
-        draw.polygon([(15, 2), (8, 8), (9, 15), (22, 15), (23, 8)], fill=sec)
-        draw.line([(11, 4), (20, 4)], fill=pri)
+        draw.polygon([(32, 5), (14, 17), (16, 34), (48, 34), (50, 17)], fill=sec)
+        draw.arc([16, 8, 48, 24], 180, 360, fill=pri, width=3)
     elif hat == "palace_headdress":
-        # Classic Qing/East Asian palace headdress (旗頭) inspired by image 2!
-        draw.rectangle([6, 3, 25, 7], fill=(42, 34, 48, 255))
-        draw.rectangle([9, 2, 22, 4], fill=pri)
-        draw.rectangle([14, 3, 17, 6], fill=acc)
-        draw.line([(7, 7), (7, 11)], fill=acc)
-        draw.line([(24, 7), (24, 11)], fill=acc)
+        draw.rounded_rectangle([12, 6, 52, 15], radius=3, fill=(44, 34, 52, 255))
+        draw.rounded_rectangle([18, 4, 46, 9], radius=2, fill=pri)
+        draw.ellipse([28, 6, 36, 13], fill=acc)
+        draw.line([(15, 15), (15, 24)], fill=acc, width=2)
+        draw.line([(49, 15), (49, 24)], fill=acc, width=2)
     elif hat == "horn":
-        draw.polygon([(10, 7), (7, 2), (12, 5)], fill=acc)
-        draw.polygon([(21, 7), (24, 2), (19, 5)], fill=acc)
+        draw.polygon([(20, 15), (12, 4), (25, 12)], fill=acc)
+        draw.polygon([(44, 15), (52, 4), (39, 12)], fill=acc)
+        draw.polygon([(19, 14), (14, 6), (23, 12)], fill=acc_hi)
+        draw.polygon([(45, 14), (50, 6), (41, 12)], fill=acc_hi)
     elif hat == "wizard_hat":
-        draw.polygon([(16, 1), (9, 8), (22, 8)], fill=sec)
-        draw.rectangle([7, 7, 24, 9], fill=pri)
-        draw.line([(11, 6), (20, 6)], fill=acc)
+        draw.polygon([(34, 2), (17, 17), (47, 17)], fill=sec)
+        draw.ellipse([11, 14, 53, 21], fill=pri)
+        draw.line([(20, 15), (44, 15)], fill=acc, width=2)
     elif hat == "bandana":
-        draw.rectangle([9, 6, 22, 8], fill=acc)
-        draw.line([(22, 7), (25, 10)], fill=acc)
-        draw.line([(22, 8), (24, 11)], fill=pri)
+        draw.rounded_rectangle([17, 13, 47, 18], radius=2, fill=acc)
+        draw.polygon([(46, 15), (56, 20), (52, 24), (44, 18)], fill=acc)
+        draw.polygon([(46, 17), (53, 25), (49, 27), (44, 19)], fill=pri_sh)
     elif hat == "fox_ears":
-        draw.polygon([(10, 7), (9, 2), (13, 6)], fill=pri)
-        draw.polygon([(21, 7), (22, 2), (18, 6)], fill=pri)
-        draw.point((10, 4), fill=acc)
-        draw.point((21, 4), fill=acc)
+        draw.polygon([(18, 16), (15, 4), (26, 12)], fill=pri)
+        draw.polygon([(46, 16), (49, 4), (38, 12)], fill=pri)
+        draw.polygon([(19, 14), (17, 7), (24, 12)], fill=acc)
+        draw.polygon([(45, 14), (47, 7), (40, 12)], fill=acc)
     elif hat == "halo":
-        draw.ellipse([10, 1, 21, 4], outline=acc)
+        draw.ellipse([18, 3, 46, 10], outline=acc_hi, width=2)
+        draw.ellipse([20, 4, 44, 9], outline=(255, 255, 255, 210), width=1)
     elif hat == "turban":
-        draw.ellipse([8, 3, 23, 10], fill=pri)
-        draw.rectangle([14, 4, 17, 7], fill=acc)
+        draw.ellipse([15, 6, 49, 21], fill=pri)
+        draw.arc([17, 8, 47, 19], 200, 340, fill=shade(pri, 1.2), width=2)
+        draw.ellipse([28, 9, 36, 16], fill=acc)
     elif hat == "pirate_hat":
-        draw.polygon([(15, 2), (7, 7), (24, 7)], fill=sec)
-        draw.line([(8, 7), (23, 7)], fill=acc)
-        draw.rectangle([14, 4, 17, 6], fill=(245, 245, 245, 255))
+        draw.polygon([(32, 4), (12, 16), (52, 16)], fill=sec)
+        draw.line([(13, 16), (51, 16)], fill=acc, width=2)
+        draw.ellipse([29, 9, 35, 14], fill=(245, 245, 245, 255))
     elif hat == "official_hat":
-        draw.rectangle([10, 3, 21, 7], fill=(38, 38, 52, 255))
-        draw.line([(5, 6), (26, 6)], fill=(38, 38, 52, 255))
-        draw.rectangle([14, 3, 17, 5], fill=acc)
+        draw.rounded_rectangle([19, 6, 45, 16], radius=3, fill=(38, 38, 52, 255))
+        draw.rounded_rectangle([9, 12, 55, 16], radius=2, fill=(38, 38, 52, 255))
+        draw.ellipse([29, 8, 35, 13], fill=acc)
     elif hat == "flower_wreath":
-        for x in (10, 13, 16, 19, 21):
-            draw.rectangle([x, 5, x + 1, 6], fill=acc if x % 2 == 0 else pri)
+        for cx in (19, 25, 32, 39, 45):
+            draw.ellipse([cx - 3, 11, cx + 3, 17], fill=acc if cx % 2 == 0 else pri)
+            draw.point((cx, 14), fill=(255, 255, 220, 255))
 
 
-def draw_weapon(draw, weapon, pri, sec, acc):
-    # Held on right side of chibi sprite (x=22..30)
-    metal = (210, 224, 238, 255)
-    wood = (138, 92, 56, 255)
+def draw_hd_weapon(draw, weapon, pri, sec, acc):
+    metal = (218, 232, 245, 255)
+    metal_sh = (152, 172, 196, 255)
+    wood = (144, 96, 56, 255)
+    acc_hi = shade(acc, 1.25)
+
     if weapon == "sword":
-        draw.line([(25, 8), (25, 21)], fill=metal)
-        draw.line([(26, 9), (26, 20)], fill=acc)
-        draw.line([(23, 20), (28, 20)], fill=acc)
-        draw.line([(25, 21), (25, 24)], fill=wood)
+        draw.polygon([(51, 14), (49, 42), (53, 42)], fill=metal)
+        draw.line([(52, 16), (52, 41)], fill=acc_hi, width=2)
+        draw.rounded_rectangle([46, 40, 56, 43], radius=1, fill=acc)
+        draw.rectangle([50, 43, 52, 50], fill=wood)
     elif weapon == "greatsword":
-        draw.rectangle([24, 6, 27, 20], fill=metal)
-        draw.line([(25, 7), (25, 19)], fill=acc)
-        draw.rectangle([22, 20, 29, 21], fill=acc)
-        draw.line([(25, 22), (25, 25)], fill=wood)
+        draw.polygon([(51, 10), (47, 40), (55, 40)], fill=metal)
+        draw.line([(51, 13), (51, 39)], fill=acc_hi, width=2)
+        draw.rounded_rectangle([44, 39, 58, 43], radius=1, fill=acc)
+        draw.rectangle([49, 43, 53, 51], fill=wood)
     elif weapon == "spear":
-        draw.line([(26, 5), (26, 27)], fill=wood)
-        draw.polygon([(26, 2), (24, 7), (28, 7)], fill=metal)
-        draw.rectangle([24, 7, 28, 8], fill=acc)
+        draw.line([(52, 12), (52, 55)], fill=wood, width=3)
+        draw.polygon([(52, 4), (47, 16), (57, 16)], fill=metal)
+        draw.polygon([(52, 6), (50, 15), (54, 15)], fill=acc_hi)
+        draw.rectangle([48, 16, 56, 19], fill=acc)
     elif weapon == "fan":
-        draw.pieslice([21, 13, 30, 23], 210, 350, fill=acc)
-        draw.line([(24, 18), (28, 15)], fill=pri)
+        draw.pieslice([42, 26, 61, 46], 205, 355, fill=acc)
+        draw.pieslice([45, 29, 59, 43], 215, 345, fill=pri)
+        draw.line([(49, 37), (57, 30)], fill=acc_hi, width=2)
     elif weapon == "staff":
-        draw.line([(26, 7), (26, 27)], fill=wood)
-        draw.ellipse([23, 4, 29, 10], fill=acc)
-        draw.point((26, 7), fill=(255, 255, 255, 255))
+        draw.line([(52, 14), (52, 55)], fill=wood, width=3)
+        draw.ellipse([46, 8, 58, 20], fill=acc)
+        draw.ellipse([49, 10, 55, 16], fill=(255, 255, 255, 235))
     elif weapon == "bow":
-        draw.arc([22, 10, 29, 24], 270, 90, fill=wood)
-        draw.line([(25, 11), (25, 23)], fill=(235, 235, 235, 255))
-        draw.line([(23, 17), (29, 17)], fill=acc)
+        draw.arc([44, 18, 59, 48], 265, 95, fill=wood, width=3)
+        draw.line([(51, 20), (51, 46)], fill=(235, 235, 235, 220), width=1)
+        draw.line([(46, 33), (59, 33)], fill=acc_hi, width=2)
     elif weapon == "dagger":
-        draw.line([(24, 15), (28, 11)], fill=metal)
-        draw.line([(25, 15), (29, 12)], fill=acc)
-        draw.line([(5, 18), (8, 14)], fill=metal)
+        draw.polygon([(47, 32), (58, 22), (54, 34)], fill=metal)
+        draw.line([(49, 31), (57, 23)], fill=acc_hi, width=1)
+        draw.polygon([(16, 34), (6, 26), (11, 36)], fill=metal)
     elif weapon == "shield":
-        draw.rectangle([21, 14, 28, 24], fill=pri)
-        draw.rectangle([22, 15, 27, 23], fill=sec)
-        draw.rectangle([24, 17, 25, 21], fill=acc)
+        draw.rounded_rectangle([42, 28, 57, 48], radius=5, fill=pri)
+        draw.rounded_rectangle([45, 31, 54, 45], radius=3, fill=sec)
+        draw.ellipse([47, 35, 52, 41], fill=acc_hi)
     elif weapon == "axe":
-        draw.line([(25, 8), (25, 25)], fill=wood)
-        draw.polygon([(25, 9), (30, 7), (30, 15), (25, 14)], fill=metal)
-        draw.line([(29, 8), (29, 14)], fill=acc)
+        draw.line([(50, 16), (50, 52)], fill=wood, width=3)
+        draw.polygon([(50, 18), (61, 14), (60, 31), (50, 28)], fill=metal)
+        draw.line([(59, 16), (59, 29)], fill=acc_hi, width=2)
     elif weapon == "lantern":
-        draw.line([(26, 9), (26, 22)], fill=wood)
-        draw.rectangle([23, 12, 29, 18], fill=acc)
-        draw.rectangle([24, 13, 28, 17], fill=(255, 248, 200, 255))
+        draw.line([(52, 16), (52, 46)], fill=wood, width=2)
+        draw.rounded_rectangle([46, 24, 58, 37], radius=3, fill=acc)
+        draw.rounded_rectangle([48, 26, 56, 35], radius=2, fill=(255, 250, 205, 255))
     elif weapon == "lute":
-        draw.ellipse([22, 16, 28, 23], fill=wood)
-        draw.line([(25, 10), (25, 17)], fill=wood)
-        draw.line([(25, 12), (25, 21)], fill=acc)
+        draw.ellipse([44, 32, 57, 47], fill=wood)
+        draw.line([(50, 20), (50, 34)], fill=wood, width=3)
+        draw.line([(50, 24), (50, 44)], fill=acc_hi, width=1)
     elif weapon == "talisman":
-        draw.rectangle([23, 11, 28, 19], fill=(255, 220, 90, 255))
-        draw.line([(25, 13), (26, 17)], fill=(210, 40, 40, 255))
+        draw.rounded_rectangle([46, 22, 57, 38], radius=2, fill=(255, 224, 102, 255))
+        draw.line([(50, 25), (53, 35)], fill=(215, 42, 42, 255), width=2)
     elif weapon == "hammer":
-        draw.line([(25, 10), (25, 25)], fill=wood)
-        draw.rectangle([21, 8, 29, 14], fill=metal)
-        draw.rectangle([23, 9, 27, 13], fill=acc)
+        draw.line([(50, 20), (50, 52)], fill=wood, width=3)
+        draw.rounded_rectangle([42, 16, 59, 28], radius=3, fill=metal_sh)
+        draw.rounded_rectangle([44, 18, 57, 25], radius=2, fill=acc)
     elif weapon == "whip":
-        draw.arc([22, 10, 30, 22], 180, 30, fill=acc)
-        draw.line([(24, 19), (27, 24)], fill=pri)
+        draw.arc([44, 18, 61, 44], 180, 40, fill=acc_hi, width=2)
+        draw.line([(48, 38), (54, 48)], fill=pri, width=2)
     elif weapon == "cannon":
-        draw.rectangle([21, 15, 30, 20], fill=(70, 78, 92, 255))
-        draw.rectangle([28, 15, 30, 20], fill=acc)
+        draw.rounded_rectangle([42, 30, 61, 40], radius=3, fill=(68, 76, 92, 255))
+        draw.rectangle([56, 30, 61, 40], fill=acc)
     elif weapon == "gourd":
-        draw.ellipse([22, 17, 28, 23], fill=(218, 152, 68, 255))
-        draw.ellipse([23, 13, 27, 18], fill=(218, 152, 68, 255))
-        draw.line([(23, 17), (27, 17)], fill=(210, 40, 40, 255))
+        draw.ellipse([44, 34, 57, 47], fill=(224, 158, 72, 255))
+        draw.ellipse([46, 26, 55, 36], fill=(224, 158, 72, 255))
+        draw.line([(46, 35), (55, 35)], fill=(212, 44, 44, 255), width=2)
     elif weapon == "umbrella":
-        draw.pieslice([19, 6, 31, 16], 180, 360, fill=pri)
-        draw.line([(25, 11), (25, 23)], fill=wood)
+        draw.pieslice([39, 12, 62, 32], 180, 360, fill=pri)
+        draw.arc([40, 13, 61, 31], 180, 360, fill=acc_hi, width=2)
+        draw.line([(50, 22), (50, 48)], fill=wood, width=2)
     elif weapon == "claws":
-        for dy in (0, 2, 4):
-            draw.line([(23, 17 + dy), (29, 14 + dy)], fill=acc)
-            draw.line([(3, 14 + dy), (8, 17 + dy)], fill=acc)
+        for dy in (0, 4, 8):
+            draw.line([(46, 34 + dy), (59, 28 + dy)], fill=acc_hi, width=2)
+            draw.line([(6, 28 + dy), (17, 34 + dy)], fill=acc_hi, width=2)
     elif weapon == "abacus":
-        draw.rectangle([21, 14, 29, 22], fill=wood)
-        draw.rectangle([22, 15, 28, 21], fill=(245, 230, 190, 255))
-        for y in (16, 18, 20):
-            draw.line([(22, y), (28, y)], fill=acc)
+        draw.rounded_rectangle([42, 28, 59, 44], radius=2, fill=wood)
+        draw.rectangle([44, 30, 57, 42], fill=(246, 234, 198, 255))
+        for y in (32, 36, 40):
+            draw.line([(44, y), (57, y)], fill=acc, width=2)
     elif weapon == "scroll":
-        draw.rectangle([22, 12, 28, 22], fill=(245, 238, 215, 255))
-        draw.line([(21, 12), (29, 12)], fill=acc)
-        draw.line([(21, 22), (29, 22)], fill=acc)
+        draw.rounded_rectangle([44, 24, 57, 44], radius=2, fill=(248, 240, 218, 255))
+        draw.line([(42, 24), (59, 24)], fill=acc, width=2)
+        draw.line([(42, 44), (59, 44)], fill=acc, width=2)
 
 
-def render_hero_sprite(hero):
+def render_hd_hero_sprite(hero):
     hid = hero["id"]
-    rng = random.Random(hid * 9973 + 17)
     vis = hero["visual"]
     pri = hex_to_rgba(vis["primary_color"])
+    pri_sh = shade(pri, 0.78)
+    pri_hi = shade(pri, 1.16)
     sec = hex_to_rgba(vis["secondary_color"])
     acc = hex_to_rgba(vis["accent_color"])
     skin = SKIN_TONES[hid % len(SKIN_TONES)]
+    skin_sh = shade(skin, 0.90)
     hair = HAIR_COLORS[(hid * 3) % len(HAIR_COLORS)]
+    hair_hi = shade(hair, 1.24)
 
-    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # 1. Ground shadow
-    draw.ellipse([8, 26, 23, 30], fill=SHADOW)
+    # 1. Flowing back hair / cape
+    draw.rounded_rectangle([18, 18, 46, 44], radius=8, fill=hair)
 
-    # 2. Chibi feet / boots (2-head-tall proportions: head y=6..17, body y=18..26)
-    draw.rectangle([11, 25, 14, 27], fill=sec)
-    draw.rectangle([17, 25, 20, 27], fill=sec)
+    # 2. Cute chibi boots
+    draw.rounded_rectangle([22, 50, 29, 56], radius=2, fill=sec)
+    draw.rounded_rectangle([35, 50, 42, 56], radius=2, fill=sec)
 
-    # 3. Chibi Torso / Robe / Armor
+    # 3. Layered East Asian Robe / Armor (rounded, shaded!)
     role = hero["role"]
     if role == "TANK":
-        draw.rectangle([9, 17, 22, 25], fill=pri)
-        draw.rectangle([8, 17, 11, 21], fill=sec)  # shoulder pads
-        draw.rectangle([20, 17, 23, 21], fill=sec)
+        draw.rounded_rectangle([18, 35, 46, 52], radius=5, fill=pri)
+        draw.rounded_rectangle([18, 44, 46, 52], radius=3, fill=pri_sh)
+        draw.ellipse([14, 34, 24, 44], fill=sec)
+        draw.ellipse([40, 34, 50, 44], fill=sec)
     else:
-        draw.polygon([(11, 17), (20, 17), (22, 25), (9, 25)], fill=pri)
-    # Robe shading & belt/sash
-    draw.rectangle([11, 20, 20, 22], fill=sec)
-    draw.rectangle([14, 20, 17, 22], fill=acc)
-    # Collar / lapels
-    draw.line([(13, 17), (15, 20)], fill=acc)
-    draw.line([(18, 17), (16, 20)], fill=acc)
+        draw.polygon([(22, 35), (42, 35), (46, 52), (18, 52)], fill=pri)
+        draw.polygon([(20, 46), (44, 46), (46, 52), (18, 52)], fill=pri_sh)
+        # Wide flowing sleeves
+        draw.polygon([(22, 36), (14, 45), (21, 47), (25, 41)], fill=pri_hi)
+        draw.polygon([(42, 36), (50, 45), (43, 47), (39, 41)], fill=pri_hi)
 
-    # Left hand
-    draw.rectangle([8, 20, 10, 22], fill=skin)
-    # Right hand
-    draw.rectangle([21, 19, 23, 21], fill=skin)
+    # Crossed Hanfu collar + sash belt + jade pendant
+    draw.line([(25, 35), (33, 43)], fill=acc, width=2)
+    draw.line([(39, 35), (31, 43)], fill=acc, width=2)
+    draw.rectangle([21, 41, 43, 45], fill=sec)
+    draw.rounded_rectangle([29, 41, 35, 46], radius=1, fill=acc)
+    draw.line([(32, 46), (32, 51)], fill=acc, width=2)
 
-    # 4. Big cute Chibi Head (exact 2-head-tall ratio like Image 2)
-    # Back hair
-    draw.rectangle([9, 8, 22, 16], fill=hair)
-    # Face oval
-    draw.rectangle([10, 9, 21, 16], fill=skin)
-    draw.rectangle([11, 8, 20, 17], fill=skin)
-    # Hair bangs
-    draw.rectangle([10, 7, 21, 10], fill=hair)
-    draw.point((12, 10), fill=hair)
-    draw.point((19, 10), fill=hair)
+    # Chibi hands
+    draw.ellipse([15, 41, 21, 47], fill=skin)
+    draw.ellipse([43, 39, 49, 45], fill=skin)
 
-    # Cute pixel eyes & blush (matching Image 2's charming chibi faces!)
-    eye_color = (26, 20, 32, 255)
-    draw.rectangle([12, 12, 13, 14], fill=eye_color)
-    draw.rectangle([18, 12, 19, 14], fill=eye_color)
-    # Eye sparkle
-    draw.point((12, 12), fill=(255, 255, 255, 255))
-    draw.point((18, 12), fill=(255, 255, 255, 255))
-    # Rosy cheeks
-    draw.point((11, 14), fill=(255, 160, 165, 255))
-    draw.point((20, 14), fill=(255, 160, 165, 255))
-    # Tiny smile or stern mouth
+    # 4. Rounded Chibi Head (smooth 2-head-tall proportions like Image 2!)
+    draw.ellipse([18, 14, 46, 37], fill=skin)
+    draw.arc([19, 18, 45, 37], 20, 160, fill=skin_sh, width=2)
+
+    # Layered Hair Bangs & side locks
+    draw.pieslice([17, 12, 47, 32], 180, 360, fill=hair)
+    draw.polygon([(18, 21), (22, 26), (26, 20), (31, 25), (36, 20), (41, 26), (46, 21), (45, 16), (19, 16)], fill=hair)
+    draw.rounded_rectangle([17, 20, 21, 35], radius=2, fill=hair)
+    draw.rounded_rectangle([43, 20, 47, 35], radius=2, fill=hair)
+    draw.arc([22, 15, 42, 22], 195, 345, fill=hair_hi, width=2)
+
+    # Expressive HD Pixel Eyes (sclera + dark iris + white catchlight + rosy blush!)
+    eye_c = (28, 22, 38, 255)
+    # Left eye
+    draw.rounded_rectangle([23, 24, 28, 30], radius=2, fill=(255, 255, 255, 255))
+    draw.rounded_rectangle([24, 24, 28, 30], radius=2, fill=eye_c)
+    draw.rectangle([24, 25, 25, 26], fill=(255, 255, 255, 255))
+    draw.point((27, 28), fill=acc)
+    # Right eye
+    draw.rounded_rectangle([36, 24, 41, 30], radius=2, fill=(255, 255, 255, 255))
+    draw.rounded_rectangle([36, 24, 40, 30], radius=2, fill=eye_c)
+    draw.rectangle([36, 25, 37, 26], fill=(255, 255, 255, 255))
+    draw.point((39, 28), fill=acc)
+
+    # Rosy cheeks & mouth
+    draw.ellipse([20, 29, 24, 32], fill=(255, 166, 172, 200))
+    draw.ellipse([40, 29, 44, 32], fill=(255, 166, 172, 200))
     if role in ("ASSASSIN", "TANK"):
-        draw.line([(15, 15), (16, 15)], fill=(150, 88, 76, 255))
+        draw.line([(30, 32), (34, 32)], fill=(158, 92, 82, 255), width=1)
     else:
-        draw.point((15, 15), fill=(210, 100, 100, 255))
-        draw.point((16, 15), fill=(210, 100, 100, 255))
+        draw.arc([29, 30, 35, 34], 15, 165, fill=(210, 96, 98, 255), width=1)
 
-    # 5. Hat / Headdress
-    draw_hat(draw, vis["hat"], pri, sec, acc, hair)
+    # 5. Hat & Weapon
+    draw_hd_hat(draw, vis["hat"], pri, sec, acc, hair)
+    draw_hd_weapon(draw, vis["weapon"], pri, sec, acc)
 
-    # 6. Weapon / Prop
-    draw_weapon(draw, vis["weapon"], pri, sec, acc)
-
-    # 7. Crisp dark pixel outline (Signature look of reference image 2!)
+    # 6. Crisp dark outline
     outlined = add_pixel_outline(img, OUTLINE)
 
-    # Keep shadow translucent underneath outline pass by re-stamping subtle shadow
-    final_32 = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(final_32)
-    sdraw.ellipse([8, 26, 23, 30], fill=SHADOW)
-    final_32.alpha_composite(outlined)
+    # Compose ground shadow softly underneath
+    final_64 = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(final_64)
+    sd.ellipse([16, 52, 48, 60], fill=SHADOW)
+    final_64.alpha_composite(outlined)
 
-    return final_32.resize((128, 128), Image.Resampling.NEAREST), final_32
-
-
-def render_faction_emblem(faction):
-    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    c1 = hex_to_rgba(faction["color"])
-    c2 = hex_to_rgba(faction["secondary_color"])
-    draw.ellipse([2, 2, 29, 29], fill=c2, outline=OUTLINE)
-    draw.ellipse([5, 5, 26, 26], fill=c1, outline=(255, 255, 255, 220))
-    draw.polygon([(16, 7), (23, 16), (16, 25), (9, 16)], fill=(255, 255, 255, 230))
-    draw.ellipse([13, 13, 18, 18], fill=c2)
-    return img.resize((64, 64), Image.Resampling.NEAREST)
+    return final_64.resize((128, 128), Image.Resampling.NEAREST), final_64
 
 
 def main():
     SPRITES_DIR.mkdir(parents=True, exist_ok=True)
-    UI_DIR.mkdir(parents=True, exist_ok=True)
     CONCEPT_DIR.mkdir(parents=True, exist_ok=True)
 
     with open(DATA_DIR / "heroes.json", "r", encoding="utf-8") as f:
         heroes = json.load(f)["heroes"]
-    with open(DATA_DIR / "factions.json", "r", encoding="utf-8") as f:
-        factions = json.load(f)["factions"]
 
-    # Master contact sheet: 20 cols x 10 rows of 64x64 sprites = 1280x640
     sheet = Image.new("RGBA", (20 * 64, 10 * 64), (242, 236, 220, 255))
-
     for idx, h in enumerate(heroes):
-        sprite_128, sprite_32 = render_hero_sprite(h)
-        out_path = SPRITES_DIR / f"hero_{h['id']:03d}.png"
-        sprite_128.save(out_path)
-
-        col = idx % 20
-        row = idx // 20
-        tile = sprite_32.resize((64, 64), Image.Resampling.NEAREST)
-        sheet.alpha_composite(tile, (col * 64, row * 64))
+        sp128, sp64 = render_hd_hero_sprite(h)
+        sp128.save(SPRITES_DIR / f"hero_{h['id']:03d}.png")
+        col, row = idx % 20, idx // 20
+        sheet.alpha_composite(sp64, (col * 64, row * 64))
 
     sheet.save(CONCEPT_DIR / "all_200_chibi_heroes_sheet.png")
-
-    for fac in factions:
-        emb = render_faction_emblem(fac)
-        emb.save(UI_DIR / f"faction_{fac['id']}.png")
-
-    print(f"SUCCESS: Generated {len(heroes)} Q-chibi pixel sprites + 8 faction emblems + 200-hero contact sheet!")
+    print(f"SUCCESS: Upgraded all {len(heroes)} hero sprites to crisp 64x64 HD Chibi Pixel Art!")
 
 
 if __name__ == "__main__":

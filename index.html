@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>《五行靈域：百將亂鬥》WuXing Rift MOBA — 線上試玩版</title>
+  <style>
+    :root {
+      --bg: #0f1620;
+      --panel: rgba(16, 24, 36, 0.92);
+      --gold: #f0c96b;
+      --border: rgba(240, 201, 107, 0.45);
+      --text: #eef4fa;
+      --muted: #9db2c8;
+      --blue: #38bdf8;
+      --red: #f87171;
+      --green: #4ade80;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      touch-action: none;
+    }
+    /* Lobby Screen */
+    #lobby-screen {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      background: linear-gradient(180deg, rgba(10,16,26,0.78), rgba(10,16,26,0.95)),
+                  url('godot_project/assets/concept/moba_battlefield_concept.jpg') center/cover no-repeat;
+      z-index: 20; overflow: hidden;
+    }
+    .lobby-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 18px;
+      background: rgba(12, 18, 28, 0.9); border-bottom: 2px solid var(--border);
+    }
+    .title-block h1 { margin: 0; font-size: clamp(18px, 2.4vw, 26px); color: var(--gold); letter-spacing: 1px; }
+    .title-block p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .top-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input {
+      font-family: inherit; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(24, 34, 50, 0.95); color: var(--text); padding: 7px 12px; font-size: 13px;
+    }
+    button { cursor: pointer; transition: transform 0.08s, filter 0.15s; font-weight: 600; }
+    button:hover { filter: brightness(1.15); }
+    button:active { transform: scale(0.96); }
+    button.primary { background: linear-gradient(135deg, #2563eb, #0284c7); border-color: #7dd3fc; color: #fff; }
+    button.aram-btn { background: linear-gradient(135deg, #7c3aed, #db2777); border-color: #f0abfc; color: #fff; }
+    button.start-btn {
+      background: linear-gradient(135deg, #d97706, #eab308); color: #1c1917;
+      border-color: #fef08a; font-size: 15px; padding: 9px 22px; font-weight: 800;
+    }
+    .lobby-body {
+      flex: 1; display: grid; grid-template-columns: 1fr 330px; gap: 12px;
+      padding: 12px 18px; min-height: 0; overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      .lobby-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding: 8px 10px; }
+      #hero-detail { max-height: 220px; }
+    }
+    .roster-pane {
+      display: flex; flex-direction: column; min-height: 0;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .filter-bar input { flex: 1; min-width: 140px; }
+    #aram-bar {
+      display: none; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-bottom: 8px; padding: 8px 10px; border-radius: 8px;
+      background: rgba(124, 58, 237, 0.25); border: 1px solid rgba(192, 132, 252, 0.5);
+    }
+    #hero-grid {
+      flex: 1; overflow-y: auto; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 7px; padding-right: 4px;
+    }
+    .hero-card {
+      display: flex; flex-direction: column; align-items: center; padding: 6px 4px;
+      border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+      cursor: pointer; transition: border-color 0.12s, background 0.12s;
+    }
+    .hero-card:hover { background: rgba(255,255,255,0.1); }
+    .hero-card.selected { border: 2px solid var(--gold); background: rgba(240, 201, 107, 0.18); }
+    .hero-card img { width: 52px; height: 52px; image-rendering: pixelated; object-fit: contain; }
+    .hero-card .hname { font-size: 11px; margin-top: 3px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+    .hero-card .hrole { font-size: 10px; color: var(--muted); }
+    .badge-anim {
+      font-size: 9px; background: #eab308; color: #1c1917; border-radius: 4px;
+      padding: 0 4px; font-weight: 700; margin-top: 2px;
+    }
+
+    #hero-detail {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .detail-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+    .detail-head img { width: 76px; height: 76px; image-rendering: pixelated; background: rgba(255,255,255,0.05); border-radius: 10px; border: 1px solid var(--border); }
+    .detail-head h2 { margin: 0; font-size: 18px; color: var(--gold); }
+    .detail-meta { font-size: 12px; color: #7dd3fc; margin-top: 2px; }
+    .detail-lore { font-size: 12px; color: var(--muted); margin: 4px 0 8px; line-height: 1.4; }
+    .skill-item {
+      margin-bottom: 6px; padding: 6px 8px; border-radius: 7px;
+      background: rgba(255,255,255,0.04); border-left: 3px solid var(--gold); font-size: 12px;
+    }
+    .skill-item b { color: #fde68a; }
+    .skill-item .cd { color: #7dd3fc; font-size: 11px; margin-left: 4px; }
+
+    /* Battle Screen & HUD */
+    #game-screen { position: fixed; inset: 0; display: none; }
+    #game-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+    .hud-top {
+      position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 14px; padding: 6px 16px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      font-size: 14px; font-weight: 700; z-index: 5; pointer-events: none;
+    }
+    .hud-top .blue { color: var(--blue); }
+    .hud-top .red { color: var(--red); }
+    .hud-top .kda { color: var(--gold); font-size: 12px; font-weight: 600; }
+
+    .hud-top-right {
+      position: fixed; top: 8px; right: 10px; display: flex; gap: 6px; z-index: 6;
+    }
+    .hud-top-right button { padding: 5px 10px; font-size: 12px; }
+
+    .hud-pings {
+      position: fixed; top: 8px; left: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 6;
+    }
+    .hud-pings .row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .hud-pings button { padding: 4px 7px; font-size: 11px; background: rgba(15,23,35,0.86); }
+    @media (max-width: 720px) {
+      .hud-pings .voice-row { display: none; }
+    }
+
+    #kill-banner {
+      position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
+      padding: 4px 14px; border-radius: 20px; background: rgba(15, 22, 34, 0.85);
+      color: #fde047; font-size: 13px; font-weight: 700; z-index: 5; pointer-events: none;
+      border: 1px solid rgba(253, 224, 71, 0.35); opacity: 0; transition: opacity 0.25s;
+    }
+
+    /* Bottom Action Bar */
+    .hud-bottom {
+      position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; z-index: 6;
+      max-width: 96vw;
+    }
+    #hud-portrait { width: 58px; height: 58px; image-rendering: pixelated; border-radius: 8px; border: 1px solid var(--gold); background: rgba(255,255,255,0.06); }
+    .hud-center { display: flex; flex-direction: column; gap: 5px; }
+    .skill-buttons { display: flex; gap: 6px; }
+    .sk-btn {
+      width: 68px; height: 48px; padding: 3px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-size: 11px; line-height: 1.15;
+      background: rgba(30, 41, 59, 0.95); border: 1px solid var(--border); position: relative;
+    }
+    .sk-btn .key { font-size: 10px; color: var(--gold); font-weight: 800; }
+    .sk-btn.on-cd { opacity: 0.55; border-color: #64748b; }
+    .sk-btn.smite-btn { width: 54px; border-color: #facc15; }
+    .bars-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .bar-track { width: 100%; height: 11px; background: #1e293b; border-radius: 5px; overflow: hidden; position: relative; }
+    .bar-fill { height: 100%; transition: width 0.08s; }
+    #hp-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    #mp-fill { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    .bar-text { position: absolute; inset: 0; font-size: 9px; text-align: center; line-height: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
+    #hud-stats-line { font-size: 11px; color: #fde68a; display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* Minimap */
+    #minimap-canvas {
+      position: fixed; bottom: 10px; left: 10px; width: 156px; height: 156px;
+      border: 2px solid var(--gold); border-radius: 8px; background: rgba(10,16,24,0.9); z-index: 6;
+      cursor: pointer;
+    }
+    @media (max-width: 760px) {
+      #minimap-canvas { width: 110px; height: 110px; top: 52px; bottom: auto; right: 10px; left: auto; }
+      .hud-bottom { bottom: 6px; padding: 5px 8px; }
+      #hud-portrait { display: none; }
+      .sk-btn { width: 52px; height: 42px; font-size: 10px; }
+    }
+
+    /* Mobile Virtual Joystick & Attack Button */
+    #mobile-controls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    #joy-base {
+      position: fixed; bottom: 26px; left: 26px; width: 120px; height: 120px;
+      border-radius: 50%; background: rgba(15,23,42,0.48); border: 2px solid rgba(125,211,252,0.65);
+      pointer-events: auto; touch-action: none;
+    }
+    #joy-knob {
+      position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+      margin-left: -24px; margin-top: -24px; border-radius: 50%;
+      background: rgba(224,242,254,0.85); border: 2px solid #0f172a; pointer-events: none;
+    }
+    #mobile-atk-btn {
+      position: fixed; bottom: 28px; right: 24px; width: 80px; height: 80px;
+      border-radius: 50%; background: radial-gradient(circle, #ef4444, #991b1b);
+      border: 3px solid #fca5a5; color: #fff; font-size: 14px; font-weight: 800;
+      pointer-events: auto;
+    }
+
+    /* Shop Modal */
+    #shop-modal {
+      display: none; position: fixed; inset: 0; background: rgba(5, 10, 18, 0.72);
+      z-index: 30; align-items: center; justify-content: center; padding: 16px;
+    }
+    .shop-box {
+      width: min(760px, 96vw); max-height: 82vh; display: flex; flex-direction: column;
+      background: #101826; border: 2px solid var(--gold); border-radius: 14px; padding: 14px;
+    }
+    .shop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    #shop-grid {
+      overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+    }
+    .shop-item {
+      text-align: left; padding: 8px 10px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
+    }
+    .shop-item .it-name { font-weight: 700; color: var(--gold); font-size: 13px; }
+    .shop-item .it-desc { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Victory / Defeat Overlay */
+    #end-modal {
+      display: none; position: fixed; inset: 0; background: rgba(6, 10, 18, 0.86);
+      z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    }
+    #end-title { font-size: 46px; font-weight: 900; }
+  </style>
+</head>
+<body>
+
+<!-- ==================== LOBBY SCREEN ==================== -->
+<div id="lobby-screen">
+  <div class="lobby-header">
+    <div class="title-block">
+      <h1>⚔️ 《五行靈域：百將亂鬥》線上試玩版</h1>
+      <p>200 位東方奇幻 Q 版像素英雄 | 1,000 數據驅動技能 | 3 路五行峽谷野區 &amp; ARAM 天橋單中 | 5v5 AI 對戰</p>
+    </div>
+    <div class="top-controls">
+      <button id="btn-mode-3lane" class="primary">🗺️ 標準 3 路峽谷</button>
+      <button id="btn-mode-aram">🌉 ARAM 單中大亂鬥</button>
+      <select id="sel-diff" title="AI 難度">
+        <option value="EASY">新手 AI</option>
+        <option value="NORMAL" selected>標準 AI</option>
+        <option value="MASTER">宗師 AI</option>
+      </select>
+      <button id="btn-start-match" class="start-btn">▶ 立即開打 5v5！</button>
+    </div>
+  </div>
+
+  <div class="lobby-body">
+    <div class="roster-pane">
+      <div id="aram-bar">
+        <button id="btn-reroll" class="aram-btn">🎲 ARAM 重骰（剩餘 2 次）</button>
+        <span style="font-size:12px;color:#e9d5ff;">候補席：</span>
+        <div id="aram-bench" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+
+      <div class="filter-bar">
+        <input id="search-input" type="text" placeholder="搜尋 200 位英雄名稱 / 編號（例如：田嬤嬤、白無痕、200）..." />
+        <select id="sel-faction"><option value="ALL">全 8 陣營 (200)</option></select>
+        <select id="sel-role">
+          <option value="ALL">全部定位</option>
+          <option value="TANK">坦克</option>
+          <option value="FIGHTER">戰士</option>
+          <option value="ASSASSIN">刺客</option>
+          <option value="MAGE">法師</option>
+          <option value="MARKSMAN">射手</option>
+          <option value="SUPPORT">輔助</option>
+        </select>
+      </div>
+
+      <div id="hero-grid">正在載入 200 位英雄資料庫...</div>
+    </div>
+
+    <div id="hero-detail">
+      <div class="detail-head">
+        <img id="det-img" alt="hero" />
+        <div>
+          <h2 id="det-title">載入中...</h2>
+          <div class="detail-meta" id="det-meta"></div>
+        </div>
+      </div>
+      <div class="detail-lore" id="det-lore"></div>
+      <div id="det-skills"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== BATTLE SCREEN ==================== -->
+<div id="game-screen">
+  <canvas id="game-canvas"></canvas>
+
+  <div class="hud-top">
+    <span class="blue">藍 <span id="blue-kills">0</span></span>
+    <span id="match-clock">00:00</span>
+    <span class="red"><span id="red-kills">0</span> 紅</span>
+    <span class="kda" id="hud-kda">Lv.1 | 0/0/0 | CS 0</span>
+  </div>
+
+  <div class="hud-pings">
+    <div class="row">
+      <button onclick="window.gameApi.ping('ATTACK')">⚔️進攻(G)</button>
+      <button onclick="window.gameApi.ping('RETREAT')">⚠️撤退(V)</button>
+      <button onclick="window.gameApi.ping('MISSING')">❓消失(Z)</button>
+      <button onclick="window.gameApi.ping('OMW')">🏃支援(C)</button>
+    </div>
+    <div class="row voice-row">
+      <button onclick="window.gameApi.voice('集結打龍！')">📢集結打龍</button>
+      <button onclick="window.gameApi.voice('小心埋伏！')">📢小心埋伏</button>
+      <button onclick="window.gameApi.voice('快推中塔！')">📢快推中塔</button>
+      <button onclick="window.gameApi.voice('漂亮團戰！')">📢漂亮團戰</button>
+    </div>
+  </div>
+
+  <div class="hud-top-right">
+    <button id="btn-shop">🛒 商店 (P)</button>
+    <button id="btn-toggle-ctrl">📱 雙搖桿/鍵鼠</button>
+    <button id="btn-exit">選角大廳</button>
+  </div>
+
+  <div id="kill-banner"></div>
+  <canvas id="minimap-canvas" width="160" height="160"></canvas>
+
+  <div class="hud-bottom">
+    <img id="hud-portrait" alt="portrait" />
+    <div class="hud-center">
+      <div class="skill-buttons">
+        <button class="sk-btn" id="sk-1"><span class="key">[Q]</span><span class="sname"></span></button>
+        <button class="sk-btn" id="sk-2"><span class="key">[W]</span><span class="sname"></span></button>
+        <button class="sk-btn" id="sk-3"><span class="key">[E]</span><span class="sname"></span></button>
+        <button class="sk-btn" id="sk-4"><span class="key">[R]</span><span class="sname"></span></button>
+        <button class="sk-btn smite-btn" id="sk-smite"><span class="key">[F]</span><span class="sname">⚡重擊</span></button>
+        <button class="sk-btn smite-btn" id="sk-recall"><span class="key">[B]</span><span class="sname">回城</span></button>
+      </div>
+      <div class="bars-wrap">
+        <div class="bar-track"><div class="bar-fill" id="hp-fill" style="width:100%"></div><div class="bar-text" id="hp-text"></div></div>
+        <div class="bar-track" style="height:8px;"><div class="bar-fill" id="mp-fill" style="width:100%"></div></div>
+      </div>
+      <div id="hud-stats-line">💰 500G | 裝備 0/6 | 操作：右鍵/WASD移動，QWER施法，F重擊，Space回視角</div>
+    </div>
+  </div>
+
+  <div id="mobile-controls">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+    <button id="mobile-atk-btn">⚔️<br/>普攻</button>
+  </div>
+</div>
+
+<!-- ==================== SHOP MODAL ==================== -->
+<div id="shop-modal">
+  <div class="shop-box">
+    <div class="shop-head">
+      <div><b style="color:var(--gold);font-size:16px;">🛒 五行寶庫裝備商店（33 件含打野裝）</b> <span id="shop-gold" style="color:#4ade80;margin-left:8px;"></span></div>
+      <button id="btn-close-shop">關閉 (P)</button>
+    </div>
+    <div id="shop-grid"></div>
+  </div>
+</div>
+
+<!-- ==================== END MODAL ==================== -->
+<div id="end-modal">
+  <div id="end-title">🏆 勝利！</div>
+  <div id="end-stats" style="font-size:18px;color:#e2e8f0;"></div>
+  <button class="start-btn" onclick="window.gameApi.returnToLobby()">返回選角大廳再來一局</button>
+</div>
+
+<script src="web_demo/game.js"></script>
+</body>
+</html>

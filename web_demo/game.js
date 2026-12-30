@@ -7,6 +7,8 @@
  *  - Particle FX system (spell trails, impact bursts, slash arcs, rune circles, gold pops)
  *  - Authentic LoL HUD: segmented HP bars, bottom-right terrain minimap with camera viewport box, 6-slot item grid
  */
+import { WuXing3DRenderer } from "./renderer3d.js";
+
 (async function () {
   const FLAGSHIP_ANIM_IDS = new Set([1, 26, 51, 76, 101, 126, 151, 176, 200]);
 
@@ -116,7 +118,9 @@
     });
   }
 
-  function renderHeroGrid() {
+  let heroPageLimit = 24;
+  function renderHeroGrid(resetLimit = false) {
+    if (resetLimit) heroPageLimit = 24;
     const fVal = elFac.value, rVal = elRole.value, q = elSearch.value.trim().toLowerCase();
     elGrid.innerHTML = "";
     const filtered = HEROES.filter((h) => {
@@ -125,8 +129,13 @@
       if (q && !`${h.id} ${h.cn_name} ${h.title} ${h.en_name} ${h.faction_cn}`.toLowerCase().includes(q)) return false;
       return true;
     });
+    // Show flagship 4x4 animated heroes first when browsing unfiltered
+    if (fVal === "ALL" && rVal === "ALL" && !q) {
+      filtered.sort((a, b) => (FLAGSHIP_ANIM_IDS.has(b.id) ? 1 : 0) - (FLAGSHIP_ANIM_IDS.has(a.id) ? 1 : 0) || a.id - b.id);
+    }
+    const visible = filtered.slice(0, heroPageLimit);
     const frag = document.createDocumentFragment();
-    filtered.forEach((h) => {
+    visible.forEach((h) => {
       const card = document.createElement("div");
       card.className = "hero-card" + (h.id === selectedHeroId ? " selected" : "");
       card.innerHTML = `
@@ -137,10 +146,18 @@
       `;
       card.onclick = () => {
         showHeroDetails(h.id);
-        if (selectedMode !== "ARAM") { selectedHeroId = h.id; renderHeroGrid(); }
+        if (selectedMode !== "ARAM") { selectedHeroId = h.id; renderHeroGrid(false); }
       };
       frag.appendChild(card);
     });
+    if (filtered.length > visible.length) {
+      const more = document.createElement("button");
+      more.style.gridColumn = "1 / -1";
+      more.style.padding = "10px";
+      more.textContent = `載入更多英雄（已顯示 ${visible.length} / ${filtered.length}，共 200 位全收錄）`;
+      more.onclick = () => { heroPageLimit += 32; renderHeroGrid(false); };
+      frag.appendChild(more);
+    }
     elGrid.appendChild(frag);
   }
 
@@ -194,7 +211,10 @@
   showHeroDetails(selectedHeroId);
   renderHeroGrid();
 
-  // ==================== REAL-TIME MOBA ENGINE ====================
+  // ==================== REAL-TIME 3D + 2D HUD MOBA ENGINE ====================
+  const webglCanvas = document.getElementById("webgl-canvas");
+  const renderer3d = new WuXing3DRenderer(webglCanvas);
+  renderer3d.preloadModels();
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const miniCanvas = document.getElementById("minimap-canvas");
@@ -209,7 +229,11 @@
   const mouse = { x: 0, y: 0 };
   let joyVec = { x: 0, y: 0 };
 
-  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    renderer3d.resize(window.innerWidth, window.innerHeight);
+  }
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
@@ -695,11 +719,11 @@
 
     const camps = cfg.camps.map((c) => ({ ...c, timer: c.init, active: null }));
 
-    // Put player slightly forward on mid lane so the VERY FIRST FRAME shows gorgeous lanes, towers & minions!
+    // Frame the VERY FIRST 3D SHOT showcasing the Blender 3D stone bridge, turrets, river & lanes!
     if (selectedMode === "THREE_LANE") {
-      heroes[0].x = 1220; heroes[0].y = 2980;
+      heroes[0].x = 1560; heroes[0].y = 2640;
     } else {
-      heroes[0].x = 960; heroes[0].y = 1012;
+      heroes[0].x = 1180; heroes[0].y = 1012;
     }
 
     match = {
@@ -721,8 +745,10 @@
     document.getElementById("end-modal").style.display = "none";
     elLobby.style.display = "none";
     elGame.style.display = "block";
+    renderer3d.resize(window.innerWidth, window.innerHeight);
+    renderer3d.loadMatchArena(match);
     renderShop();
-    showBanner(selectedMode === "ARAM" ? "🌉 天橋單中 ARAM 開戰！" : "⚔️ 歡迎來到五行峽谷！30 秒後全軍出擊！");
+    showBanner(selectedMode === "ARAM" ? "🌉 Blender 3D 仙境天橋 ARAM 開戰！" : "⚔️ 歡迎來到 Blender 3D 五行峽谷！滾輪可縮放視角！");
 
     lastTs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
@@ -1089,15 +1115,26 @@
     match.pings = match.pings.filter((p) => { p.age += dt; return p.age < 2.8; });
     match.clickPings = match.clickPings.filter((p) => { p.age += dt; return p.age < 0.45; });
 
-    // Smooth camera follow clamped to map bounds
-    const halfW = canvas.width / 2, halfH = canvas.height / 2;
-    const targetCamX = clamp(match.player.x, Math.min(halfW, match.cfg.w / 2), Math.max(match.cfg.w - halfW, match.cfg.w / 2));
-    const targetCamY = clamp(match.player.y, Math.min(halfH, match.cfg.h / 2), Math.max(match.cfg.h - halfH, match.cfg.h / 2));
+    // Smooth camera follow (full arena freedom in 3D perspective mode!)
+    let targetCamX, targetCamY;
+    if (renderer3d && renderer3d.ready && !renderer3d.failed) {
+      if (match.cfg.mode === "ARAM") {
+        targetCamX = clamp(match.player.x, 420, match.cfg.w - 420);
+        targetCamY = 1012;
+      } else {
+        targetCamX = clamp(match.player.x, 260, match.cfg.w - 260);
+        targetCamY = clamp(match.player.y, 260, match.cfg.h - 260);
+      }
+    } else {
+      const halfW = canvas.width / 2, halfH = canvas.height / 2;
+      targetCamX = clamp(match.player.x, Math.min(halfW, match.cfg.w / 2), Math.max(match.cfg.w - halfW, match.cfg.w / 2));
+      targetCamY = clamp(match.player.y, Math.min(halfH, match.cfg.h / 2), Math.max(match.cfg.h - halfH, match.cfg.h / 2));
+    }
     match.camX += (targetCamX - match.camX) * Math.min(1, dt * 9);
     match.camY += (targetCamY - match.camY) * Math.min(1, dt * 9);
   }
 
-  // ==================== STUDIO-GRADE RENDERER ====================
+  // ==================== STUDIO-GRADE 3D + 2D HUD RENDERER ====================
   function drawShadow(x, y, rx, ry) {
     ctx.save();
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
@@ -1105,8 +1142,8 @@
     ctx.restore();
   }
 
-  function drawLoLChampionBar(h) {
-    const bw = 72, bh = 8, x = h.x - bw / 2, y = h.y - 72;
+  function drawLoLChampionBarAt(h, sx, sy) {
+    const bw = 72, bh = 8, x = sx - bw / 2, y = sy;
     // Outer metallic frame
     ctx.fillStyle = "#080e16"; ctx.fillRect(x - 16, y - 2, bw + 18, bh + 9);
     ctx.strokeStyle = h.isPlayer ? "#f0c96b" : "#3a4b5c"; ctx.lineWidth = 1.2;
@@ -1134,8 +1171,12 @@
     }
     ctx.fillStyle = "#f8fafc"; ctx.font = "bold 11px sans-serif";
     ctx.shadowColor = "#000"; ctx.shadowBlur = 3;
-    ctx.fillText(h.data.cn_name, h.x, y - 5);
+    ctx.fillText(h.data.cn_name, sx, y - 5);
     ctx.shadowBlur = 0;
+  }
+
+  function drawLoLChampionBar(h) {
+    drawLoLChampionBarAt(h, h.x, h.y - 72);
   }
 
   function drawSmallHpBar(x, y, w, h, ratio, team) {
@@ -1144,7 +1185,82 @@
     ctx.fillRect(x - w / 2, y, w * clamp(ratio, 0, 1), h);
   }
 
+  function render3DHudOverlay() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. 3D-Projected Tower & Nexus HP Bars
+    match.towers.forEach((t) => {
+      if (!t.alive) return;
+      const p = renderer3d.worldToScreen(t.x, t.y, t.nexus ? 3.55 : 2.65);
+      if (!p) return;
+      drawSmallHpBar(p.x, p.y, t.nexus ? 114 : 78, 8, t.hp / t.maxHp, t.team);
+    });
+
+    // 2. 3D-Projected Jungle Bosses & Monsters HP Bars
+    match.monsters.forEach((m) => {
+      if (!m.alive) return;
+      const elev = m.monsterKind === "BARON" ? 3.3 : m.monsterKind === "DRAKE" ? 2.95 : 2.25;
+      const p = renderer3d.worldToScreen(m.x, m.y, elev);
+      if (!p) return;
+      drawSmallHpBar(p.x, p.y, (m.monsterKind === "BARON" || m.monsterKind === "DRAKE") ? 102 : 70, 7.5, m.hp / m.maxHp, 2);
+      ctx.fillStyle = "#fde68a"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+      ctx.shadowColor = "#000"; ctx.shadowBlur = 3;
+      ctx.fillText(m.name, p.x, p.y - 6);
+      ctx.shadowBlur = 0;
+    });
+
+    // 3. 3D-Projected Minion HP Bars
+    match.minions.forEach((m) => {
+      if (!m.alive) return;
+      const p = renderer3d.worldToScreen(m.x, m.y, m.mtype === "CANNON" ? 1.45 : 1.15);
+      if (!p) return;
+      drawSmallHpBar(p.x, p.y, 32, 4, m.hp / m.maxHp, m.team);
+    });
+
+    // 4. 3D-Projected LoL Segmented Champion HP/Mana Bars & Recall Rings
+    match.heroes.forEach((h) => {
+      if (!h.alive) return;
+      const p = renderer3d.worldToScreen(h.x, h.y, 1.92);
+      if (!p) return;
+      drawLoLChampionBarAt(h, p.x, p.y - 12);
+      if (h.recalling) {
+        ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(`回城中 ${h.recallTimer.toFixed(1)}s`, p.x, p.y - 28);
+      }
+    });
+
+    // 5. 3D-Projected Tactical Pings & Floating Damage Numbers
+    match.pings.forEach((pg) => {
+      const p = renderer3d.worldToScreen(pg.x, pg.y, 1.1);
+      if (!p) return;
+      const a = 1 - pg.age / 2.8, r = 20 + ((pg.age * 105) % 66);
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = pg.col; ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = pg.col; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(pg.label, p.x, p.y - 24);
+      ctx.globalAlpha = 1;
+    });
+
+    match.floats.forEach((f) => {
+      const p = renderer3d.worldToScreen(f.x, f.y + 48, 1.7 + f.age * 1.4);
+      if (!p) return;
+      ctx.globalAlpha = clamp(1 - f.age / 0.85, 0, 1);
+      ctx.fillStyle = f.color; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+      ctx.shadowColor = "#000"; ctx.shadowBlur = 4;
+      ctx.fillText(f.text, p.x, p.y);
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    });
+  }
+
   function render() {
+    if (renderer3d && renderer3d.ready && !renderer3d.failed) {
+      renderer3d.render(match);
+      render3DHudOverlay();
+      renderMinimap();
+      updateHud();
+      return;
+    }
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     ctx.translate(Math.round(canvas.width / 2 - match.camX), Math.round(canvas.height / 2 - match.camY));
@@ -1466,14 +1582,27 @@
     });
   }
 
+  function screenPosToGameplay(clientX, clientY) {
+    if (renderer3d && renderer3d.ready && !renderer3d.failed) {
+      const hit = renderer3d.screenToWorld(clientX, clientY);
+      if (hit) return hit;
+    }
+    return { x: clientX - canvas.width / 2 + match.camX, y: clientY - canvas.height / 2 + match.camY };
+  }
+
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("wheel", (e) => {
+    if (!match) return;
+    e.preventDefault();
+    renderer3d.adjustZoom(e.deltaY);
+  }, { passive: false });
   canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
   canvas.addEventListener("mousedown", (e) => {
     if (!match || !match.player.alive) return;
-    const wx = e.clientX - canvas.width / 2 + match.camX;
-    const wy = e.clientY - canvas.height / 2 + match.camY;
+    const wp = screenPosToGameplay(e.clientX, e.clientY);
+    const wx = wp.x, wy = wp.y;
     if (e.button === 2 || (!isMobileMode && e.button === 0)) {
-      let tgt = getNearestEnemy(match.player.team, wx, wy, 76) || getNearestJungle(wx, wy, 76);
+      let tgt = getNearestEnemy(match.player.team, wx, wy, 92) || getNearestJungle(wx, wy, 92);
       if (tgt) { match.player.atkTarget = tgt; match.player.moveTarget = null; }
       else {
         match.player.atkTarget = null;
@@ -1485,7 +1614,7 @@
 
   function smartAimPos() {
     const p = match.player;
-    if (!isMobileMode && (mouse.x !== 0 || mouse.y !== 0)) return { x: mouse.x - canvas.width / 2 + match.camX, y: mouse.y - canvas.height / 2 + match.camY };
+    if (!isMobileMode && (mouse.x !== 0 || mouse.y !== 0)) return screenPosToGameplay(mouse.x, mouse.y);
     const tgt = getNearestEnemy(p.team, p.x, p.y, 620) || getNearestJungle(p.x, p.y, 520);
     return tgt ? { x: tgt.x, y: tgt.y } : { x: p.x + p.fx * 320, y: p.y + p.fy * 320 };
   }

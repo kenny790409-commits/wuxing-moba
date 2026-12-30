@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>《五行靈域：百將亂鬥》WuXing Rift MOBA — 線上試玩版</title>
   <link rel="icon" type="image/png" href="godot_project/assets/sprites/heroes/hero_001.png" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./web_demo/vendor/three.module.min.js"
+      }
+    }
+  </script>
   <style>
     :root {
       --bg: #080d14;
@@ -110,7 +117,8 @@
 
     /* ==================== BATTLE SCREEN & LoL-STYLE HUD ==================== */
     #game-screen { position: fixed; inset: 0; display: none; background: #070c12; }
-    #game-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    #webgl-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 2; cursor: crosshair; background: transparent; }
 
     /* Classic LoL Top-Center Scoreboard Wing */
     .hud-top {
@@ -285,7 +293,7 @@
   <div class="lobby-header">
     <div class="title-block">
       <h1>⚔️ 《五行靈域：百將亂鬥》WuXing Rift MOBA</h1>
-      <p>手繪五行召喚峽谷 &amp; ARAM 天橋單中 | 200 位 Q 版像素英雄 | 1,000 數據驅動技能 | 5v5 AI 對戰</p>
+      <p>Blender 3D 五行召喚峽谷 &amp; ARAM 仙境天橋 | Three.js 即時光影 | 200 位 Q 版英雄 | 1,000 技能 | 5v5 AI 對戰</p>
     </div>
     <div class="top-controls">
       <button id="btn-mode-3lane" class="primary">🗺️ 標準 3 路五行峽谷</button>
@@ -339,6 +347,7 @@
 
 <!-- ==================== BATTLE SCREEN ==================== -->
 <div id="game-screen">
+  <canvas id="webgl-canvas"></canvas>
   <canvas id="game-canvas"></canvas>
 
   <!-- LoL Top-Center Scoreboard -->
@@ -436,6 +445,6 @@
   <button class="start-btn" onclick="window.gameApi.returnToLobby()">返回選角大廳再來一局</button>
 </div>
 
-<script src="web_demo/game.js"></script>
+<script type="module" src="web_demo/game.js"></script>
 </body>
 </html>

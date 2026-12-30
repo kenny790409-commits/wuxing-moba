@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/map/Arena3DStage.gd" id="1_3dstage"]
+
+[node name="BattleArena3D" type="Node3D"]
+script = ExtResource("1_3dstage")
+map_mode = "THREE_LANE"
+camera_distance = 17.5
+camera_pitch_deg = 53.0

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>《五行靈域：百將亂鬥》WuXing Rift MOBA — 線上試玩版</title>
+  <link rel="icon" type="image/png" href="godot_project/assets/sprites/heroes/hero_001.png" />
   <style>
     :root {
       --bg: #080d14;
@@ -148,17 +149,17 @@
 
     /* Classic LoL Sculpted Bottom Command Console */
     .lol-hud-bottom {
-      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
       display: flex; align-items: flex-end; gap: 0; z-index: 7; max-width: 96vw;
     }
     .lol-portrait-wrap {
-      position: relative; width: 78px; height: 78px; margin-right: -10px; margin-bottom: 6px; z-index: 2;
+      position: relative; width: 76px; height: 76px; margin-right: -10px; margin-bottom: 4px; z-index: 2;
       border-radius: 50%; border: 3px solid var(--gold);
       background: radial-gradient(circle, #1e3a52, #09121c);
       box-shadow: 0 0 16px rgba(0,0,0,0.85), inset 0 0 10px rgba(200,155,60,0.35);
       display: flex; align-items: center; justify-content: center; overflow: visible;
     }
-    #hud-portrait { width: 68px; height: 68px; border-radius: 50%; object-fit: contain; }
+    #hud-portrait { width: 66px; height: 66px; border-radius: 50%; object-fit: contain; }
     #hud-lvl-badge {
       position: absolute; bottom: -2px; right: -2px; width: 24px; height: 24px;
       border-radius: 50%; background: #091420; border: 2px solid var(--gold);
@@ -167,10 +168,10 @@
     }
     .lol-console {
       display: flex; align-items: center; gap: 10px;
-      padding: 8px 14px 8px 20px;
+      padding: 8px 14px 10px 20px;
       background: linear-gradient(180deg, rgba(11, 24, 36, 0.96), rgba(6, 13, 20, 0.98));
-      border: 2px solid var(--gold); border-bottom: none; border-radius: 10px 10px 0 0;
-      box-shadow: 0 -4px 24px rgba(0,0,0,0.75);
+      border: 2px solid var(--gold); border-radius: 10px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.8);
     }
     .hud-center { display: flex; flex-direction: column; gap: 5px; }
     .skill-buttons { display: flex; gap: 6px; align-items: center; }

@@ -946,6 +946,26 @@
       else { h.walkBob = 0; if (h.animLock <= 0) h.animState = 0; }
     });
 
+    // Soft hero-to-hero separation so clustered heroes & nameplates stay readable in ARAM
+    for (let i = 0; i < match.heroes.length; i++) {
+      const a = match.heroes[i];
+      if (!a.alive) continue;
+      for (let j = i + 1; j < match.heroes.length; j++) {
+        const b = match.heroes[j];
+        if (!b.alive) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        const minSep = 54;
+        if (d > 0.1 && d < minSep) {
+          const push = (minSep - d) * 0.35;
+          const nx = dx / d, ny = dy / d;
+          a.x = clamp(a.x - nx * push, match.cfg.minX, match.cfg.maxX);
+          a.y = clamp(a.y - ny * push, match.cfg.minY, match.cfg.maxY);
+          b.x = clamp(b.x + nx * push, match.cfg.minX, match.cfg.maxX);
+          b.y = clamp(b.y + ny * push, match.cfg.minY, match.cfg.maxY);
+        }
+      }
+    }
+
     match.minions = match.minions.filter((m) => m.alive);
     match.minions.forEach((m) => {
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt * 4);

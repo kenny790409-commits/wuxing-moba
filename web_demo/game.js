@@ -8,6 +8,7 @@
  *  - Authentic LoL HUD: segmented HP bars, bottom-right terrain minimap with camera viewport box, 6-slot item grid
  */
 import { WuXing3DRenderer } from "./renderer3d.js";
+import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
 (async function () {
   const FLAGSHIP_ANIM_IDS = new Set([1, 26, 51, 76, 101, 126, 151, 176, 200]);
@@ -23,7 +24,7 @@ import { WuXing3DRenderer } from "./renderer3d.js";
   const FACTIONS = factionsRes.factions;
   const ITEMS = itemsRes.items;
 
-  // --- Preload Studio Maps & World Entity Sprites ---
+  // Minimap overhead textures (all 200 heroes, minions & bosses now render via crisp procedural pixelRig.js!)
   function loadImg(src) {
     const im = new Image();
     im.src = src;
@@ -35,36 +36,15 @@ import { WuXing3DRenderer } from "./renderer3d.js";
     ARAM: loadImg("godot_project/assets/maps/map_aram_bridge.jpg"),
   };
 
-  const WORLD_SPRITES = {
-    turret_blue: loadImg("godot_project/assets/sprites/world/turret_blue.png"),
-    turret_red: loadImg("godot_project/assets/sprites/world/turret_red.png"),
-    nexus_blue: loadImg("godot_project/assets/sprites/world/nexus_blue.png"),
-    nexus_red: loadImg("godot_project/assets/sprites/world/nexus_red.png"),
-    minion_blue_melee: loadImg("godot_project/assets/sprites/world/minion_blue_melee.png"),
-    minion_blue_ranged: loadImg("godot_project/assets/sprites/world/minion_blue_ranged.png"),
-    minion_blue_cannon: loadImg("godot_project/assets/sprites/world/minion_blue_cannon.png"),
-    minion_red_melee: loadImg("godot_project/assets/sprites/world/minion_red_melee.png"),
-    minion_red_ranged: loadImg("godot_project/assets/sprites/world/minion_red_ranged.png"),
-    minion_red_cannon: loadImg("godot_project/assets/sprites/world/minion_red_cannon.png"),
-    shrine_lotus: loadImg("godot_project/assets/sprites/world/shrine_lotus.png"),
-    monster_blue_buff: loadImg("godot_project/assets/sprites/world/monster_blue_buff.png"),
-    monster_red_buff: loadImg("godot_project/assets/sprites/world/monster_red_buff.png"),
-    monster_wolf: loadImg("godot_project/assets/sprites/world/monster_wolf.png"),
-    monster_drake: loadImg("godot_project/assets/sprites/world/monster_drake.png"),
-    monster_baron: loadImg("godot_project/assets/sprites/world/monster_baron.png"),
-  };
-
+  // Lazy fallback sprites only touched if WebGL is unavailable
+  const WORLD_SPRITES = {};
   const spriteCache = new Map();
-  const animSheetCache = new Map();
   function getHeroImg(id) {
-    if (!spriteCache.has(id)) spriteCache.set(id, loadImg(`godot_project/assets/sprites/heroes/hero_${String(id).padStart(3, "0")}.png`));
+    const h = HERO_BY_ID.get(id);
+    if (!spriteCache.has(id)) spriteCache.set(id, loadImg(h ? getHeroPortraitDataURL(h) : ""));
     return spriteCache.get(id);
   }
-  function getAnimSheet(id) {
-    if (!FLAGSHIP_ANIM_IDS.has(id)) return null;
-    if (!animSheetCache.has(id)) animSheetCache.set(id, loadImg(`godot_project/assets/sprites/animations/hero_${String(id).padStart(3, "0")}_sheet.png`));
-    return animSheetCache.get(id);
-  }
+  function getAnimSheet() { return null; }
 
   let audioCtx = null;
   function playTone(freq = 540, dur = 0.16, vol = 0.07) {
@@ -104,9 +84,9 @@ import { WuXing3DRenderer } from "./renderer3d.js";
 
   function showHeroDetails(id) {
     const h = HERO_BY_ID.get(id) || HEROES[0];
-    document.getElementById("det-img").src = `godot_project/assets/sprites/heroes/hero_${String(h.id).padStart(3, "0")}.png`;
+    document.getElementById("det-img").src = getHeroPortraitDataURL(h);
     document.getElementById("det-title").textContent = `#${String(h.id).padStart(3, "0")} ${h.title}・${h.cn_name}`;
-    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"}${FLAGSHIP_ANIM_IDS.has(h.id) ? " | ★ 4×4精品動畫" : ""}`;
+    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"} | ★ 程式像素骨架`;
     document.getElementById("det-lore").textContent = h.lore;
     const skBox = document.getElementById("det-skills");
     skBox.innerHTML = "";
@@ -118,9 +98,9 @@ import { WuXing3DRenderer } from "./renderer3d.js";
     });
   }
 
-  let heroPageLimit = 24;
+  let heroPageLimit = 40;
   function renderHeroGrid(resetLimit = false) {
-    if (resetLimit) heroPageLimit = 24;
+    if (resetLimit) heroPageLimit = 40;
     const fVal = elFac.value, rVal = elRole.value, q = elSearch.value.trim().toLowerCase();
     elGrid.innerHTML = "";
     const filtered = HEROES.filter((h) => {
@@ -129,7 +109,6 @@ import { WuXing3DRenderer } from "./renderer3d.js";
       if (q && !`${h.id} ${h.cn_name} ${h.title} ${h.en_name} ${h.faction_cn}`.toLowerCase().includes(q)) return false;
       return true;
     });
-    // Show flagship 4x4 animated heroes first when browsing unfiltered
     if (fVal === "ALL" && rVal === "ALL" && !q) {
       filtered.sort((a, b) => (FLAGSHIP_ANIM_IDS.has(b.id) ? 1 : 0) - (FLAGSHIP_ANIM_IDS.has(a.id) ? 1 : 0) || a.id - b.id);
     }
@@ -139,10 +118,10 @@ import { WuXing3DRenderer } from "./renderer3d.js";
       const card = document.createElement("div");
       card.className = "hero-card" + (h.id === selectedHeroId ? " selected" : "");
       card.innerHTML = `
-        <img loading="lazy" src="godot_project/assets/sprites/heroes/hero_${String(h.id).padStart(3, "0")}.png" alt="${h.cn_name}" />
+        <img class="pix-art" src="${getHeroPortraitDataURL(h)}" alt="${h.cn_name}" />
         <div class="hname">${String(h.id).padStart(3, "0")} ${h.cn_name}</div>
         <div class="hrole">${h.role_cn}</div>
-        ${FLAGSHIP_ANIM_IDS.has(h.id) ? '<span class="badge-anim">★精品</span>' : ""}
+        ${FLAGSHIP_ANIM_IDS.has(h.id) ? '<span class="badge-anim">★主打</span>' : ""}
       `;
       card.onclick = () => {
         showHeroDetails(h.id);
@@ -155,7 +134,7 @@ import { WuXing3DRenderer } from "./renderer3d.js";
       more.style.gridColumn = "1 / -1";
       more.style.padding = "10px";
       more.textContent = `載入更多英雄（已顯示 ${visible.length} / ${filtered.length}，共 200 位全收錄）`;
-      more.onclick = () => { heroPageLimit += 32; renderHeroGrid(false); };
+      more.onclick = () => { heroPageLimit += 40; renderHeroGrid(false); };
       frag.appendChild(more);
     }
     elGrid.appendChild(frag);
@@ -734,10 +713,15 @@ import { WuXing3DRenderer } from "./renderer3d.js";
       camX: heroes[0].x, camY: heroes[0].y,
     };
 
-    document.getElementById("hud-portrait").src = `godot_project/assets/sprites/heroes/hero_${String(selectedHeroId).padStart(3, "0")}.png`;
+    document.getElementById("hud-portrait").src = getHeroPortraitDataURL(match.player.data);
     for (let i = 1; i <= 4; i++) {
       const sk = match.player.data.skills[i];
       const btn = document.getElementById(`sk-${i}`);
+      const iconUrl = getSkillIconDataURL(sk, match.player.data.faction, i);
+      btn.style.backgroundImage = `linear-gradient(180deg, rgba(10,18,28,0.18), rgba(6,12,20,0.78)), url('${iconUrl}')`;
+      btn.style.backgroundSize = "cover, 44px 44px";
+      btn.style.backgroundPosition = "center, center 3px";
+      btn.style.backgroundRepeat = "no-repeat";
       btn.querySelector(".sname").textContent = sk.name.slice(0, 4);
       btn.title = `${sk.name} (CD ${sk.cooldown}s): ${sk.description}`;
     }

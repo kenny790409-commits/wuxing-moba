@@ -1,14 +1,21 @@
 /**
- * 《五行靈域：百將亂鬥》 (WuXing Rift MOBA) — Real-Time Three.js 3D Engine
- * Loads real Blender-authored .glb 3D arenas (3-Lane Rift & ARAM Skybridge),
- * 3D Pagoda Turrets & Crystal Nexuses, real-time dynamic sun shadows,
- * 2.5D upright Q-chibi billboard heroes (with 4x4 animation sheets), minions,
- * jungle bosses, 3D glowing spells/AoE rings, and LoL ~55° camera + Raycaster input!
+ * 《五行靈域：百將亂鬥》 (WuXing Rift MOBA) — Real-Time Three.js HD-2D 3D Engine
+ * Combines:
+ *  - Blender-authored .glb 3D Arenas (3-Lane Five-Elements Rift & ARAM Skybridge)
+ *  - Blender 3D Pagoda Turrets & Crystal Nexuses with real-time dynamic sun shadows
+ *  - Procedural Modular Pixel-Art Skeletal Rigs (NearestFilter crisp pixels!) for
+ *    ALL 200 Heroes, Wooden Spirit Golem Minions, & 5 Elemental Jungle Bosses
+ *  - Dotted Pixel-Grid AoE Indicators (matching classic Eastern pixel action RPGs!)
+ *  - LoL ~53° 3D camera + Scroll Zoom + Raycaster ground input
  */
 import * as THREE from "three";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
-
-const FLAGSHIP_ANIM_IDS = new Set([1, 26, 51, 76, 101, 126, 151, 176, 200]);
+import {
+  renderHeroToCanvas,
+  renderMinionToCanvas,
+  renderMonsterToCanvas,
+  createPixelAoEGridCanvas,
+} from "./pixelRig.js";
 
 export class WuXing3DRenderer {
   constructor(canvasEl) {
@@ -16,12 +23,10 @@ export class WuXing3DRenderer {
     this.ready = false;
     this.failed = false;
     this.mode = null;
-    this.loadingPromise = null;
 
-    // Gameplay -> 3D Y-up world scale (1 meter = 100 gameplay units)
     this.mapHalfW = 21.0;
     this.mapHalfH = 21.0;
-    this.camDist = 17.5; // Scroll-zoomable LoL camera distance
+    this.camDist = 16.5;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -45,13 +50,12 @@ export class WuXing3DRenderer {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1b2a);
-    this.scene.fog = new THREE.FogExp2(0x132638, 0.0085);
+    this.scene.fog = new THREE.FogExp2(0x132638, 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 220);
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.08);
 
-    // Lights: Warm LoL sunlight + Cool sky fill + Hemisphere bounce
     this.hemiLight = new THREE.HemisphereLight(0x8ec5fc, 0x243b2c, 0.92);
     this.scene.add(this.hemiLight);
 
@@ -70,38 +74,33 @@ export class WuXing3DRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Scene containers
     this.mapGroup = new THREE.Group();
     this.structuresGroup = new THREE.Group();
     this.unitsGroup = new THREE.Group();
     this.vfxGroup = new THREE.Group();
     this.scene.add(this.mapGroup, this.structuresGroup, this.unitsGroup, this.vfxGroup);
 
-    // Caches
     this.loader = new GLTFLoader();
-    this.texLoader = new THREE.TextureLoader();
     this.glbCache = new Map();
-    this.texCache = new Map();
+    this.aoeTexCache = new Map();
     this.towerMeshes = new Map();
-    this.unitVisuals = new Map(); // unit object -> { group, spriteMesh, ringMesh, shadowMesh, buffMeshes, sheetTex }
+    this.unitVisuals = new Map();
     this.animatedRiver = null;
     this.animatedSpires = [];
     this.animatedMist = null;
 
-    // Shared geometries for fast 60fps VFX & billboard quads
     this.geoPlane = new THREE.PlaneGeometry(1, 1);
     this.geoCircle = new THREE.CircleGeometry(1, 24);
     this.geoRing = new THREE.RingGeometry(0.84, 1.0, 28);
-    this.geoSphere = new THREE.SphereGeometry(1, 12, 10);
+    this.geoSphere = new THREE.SphereGeometry(1, 10, 8);
     this.geoBeam = new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true);
     this.matShadow = new THREE.MeshBasicMaterial({
       color: 0x040810,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       depthWrite: false,
     });
 
-    // Dynamic VFX pool (rebuilt cleanly each frame with reusable geometries)
     this.vfxMeshes = [];
     this.ready = true;
   }
@@ -114,20 +113,17 @@ export class WuXing3DRenderer {
   }
 
   adjustZoom(deltaY) {
-    this.camDist = Math.max(11.5, Math.min(26.5, this.camDist + deltaY * 0.012));
+    this.camDist = Math.max(10.5, Math.min(26.5, this.camDist + deltaY * 0.012));
   }
 
-  // Gameplay (gx, gy) -> Three.js Y-up (wx, wy, wz)
   g2w(gx, gy, elev = 0.0) {
     return new THREE.Vector3(gx / 100.0 - this.mapHalfW, elev, gy / 100.0 - this.mapHalfH);
   }
 
-  // Three.js Y-up (wx, wz) -> Gameplay (gx, gy)
   w2g(wx, wz) {
     return { x: (wx + this.mapHalfW) * 100.0, y: (wz + this.mapHalfH) * 100.0 };
   }
 
-  // Raycast mouse screen coordinate onto the 3D battleground plane
   screenToWorld(clientX, clientY) {
     if (this.failed) return null;
     const rect = this.canvas.getBoundingClientRect();
@@ -141,16 +137,14 @@ export class WuXing3DRenderer {
     return null;
   }
 
-  // Project 3D unit point into 2D screen canvas coordinates for crisp HUD bars & floating text
   worldToScreen(gx, gy, elevMeters = 0.0) {
     if (this.failed) return null;
     const p = this.g2w(gx, gy, elevMeters);
     p.project(this.camera);
-    if (p.z > 1.0) return null; // Behind camera
+    if (p.z > 1.0) return null;
     return {
       x: (p.x * 0.5 + 0.5) * this.canvas.clientWidth,
       y: (-p.y * 0.5 + 0.5) * this.canvas.clientHeight,
-      scale: Math.max(0.55, Math.min(1.45, 16.5 / Math.max(6, this.camera.position.distanceTo(this.g2w(gx, gy, elevMeters))))),
     };
   }
 
@@ -163,34 +157,27 @@ export class WuXing3DRenderer {
     return p;
   }
 
-  _getTexture(url, cloneForSheet = false) {
-    let base = this.texCache.get(url);
-    if (!base) {
-      base = this.texLoader.load(url);
-      base.colorSpace = THREE.SRGBColorSpace;
-      base.magFilter = THREE.LinearFilter;
-      base.minFilter = THREE.LinearMipmapLinearFilter;
-      this.texCache.set(url, base);
+  _getPixelAoETexture(hexColor) {
+    let tex = this.aoeTexCache.get(hexColor);
+    if (!tex) {
+      const c = createPixelAoEGridCanvas(hexColor);
+      tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.aoeTexCache.set(hexColor, tex);
     }
-    if (cloneForSheet) {
-      const c = base.clone();
-      c.needsUpdate = true;
-      c.repeat.set(0.25, 0.25);
-      c.wrapS = THREE.ClampToEdgeWrapping;
-      c.wrapT = THREE.ClampToEdgeWrapping;
-      return c;
-    }
-    return base;
+    return tex;
   }
 
   _clearGroup(group) {
-    while (group.children.length > 0) {
-      group.remove(group.children[0]);
-    }
+    while (group.children.length > 0) group.remove(group.children[0]);
   }
 
   preloadModels() {
     if (this.failed) return;
+    // Only the 6 Blender .glb models need network preload — all 200 heroes, minions & bosses are 100% procedural!
     const urls = [
       "godot_project/assets/models/map_3lane_rift.glb",
       "godot_project/assets/models/map_aram_bridge.glb",
@@ -200,9 +187,6 @@ export class WuXing3DRenderer {
       "godot_project/assets/models/nexus_red.glb",
     ];
     urls.forEach((u) => { this._loadGlb(u).catch(() => {}); });
-    FLAGSHIP_ANIM_IDS.forEach((id) => {
-      this._getTexture(`godot_project/assets/sprites/animations/hero_${String(id).padStart(3, "0")}_sheet.png`, false);
-    });
   }
 
   async loadMatchArena(match) {
@@ -211,10 +195,9 @@ export class WuXing3DRenderer {
     this.mapHalfW = match.cfg.w / 200.0;
     this.mapHalfH = match.cfg.h / 200.0;
 
-    // Atmosphere & lighting tuned per mode
     if (this.mode === "ARAM") {
       this.scene.background.setHex(0x0b1628);
-      this.scene.fog = new THREE.FogExp2(0x102038, 0.011);
+      this.scene.fog = new THREE.FogExp2(0x102038, 0.0105);
       this.sunLight.color.setHex(0xe2eeff);
       this.sunLight.intensity = 2.15;
       this.hemiLight.color.setHex(0x7eb6f7);
@@ -222,7 +205,7 @@ export class WuXing3DRenderer {
       this.hemiLight.intensity = 0.95;
     } else {
       this.scene.background.setHex(0x162b3a);
-      this.scene.fog = new THREE.FogExp2(0x1c3442, 0.0072);
+      this.scene.fog = new THREE.FogExp2(0x1c3442, 0.0070);
       this.sunLight.color.setHex(0xffe7bd);
       this.sunLight.intensity = 2.45;
       this.hemiLight.color.setHex(0x9bd2ff);
@@ -234,6 +217,11 @@ export class WuXing3DRenderer {
     this._clearGroup(this.structuresGroup);
     this._clearGroup(this.unitsGroup);
     this.towerMeshes.clear();
+    // Dispose previous match dynamic pixel rig textures cleanly
+    for (const vis of this.unitVisuals.values()) {
+      if (vis.tex) vis.tex.dispose();
+      if (vis.mat) vis.mat.dispose();
+    }
     this.unitVisuals.clear();
     this.animatedRiver = null;
     this.animatedSpires = [];
@@ -253,7 +241,6 @@ export class WuXing3DRenderer {
         this._loadGlb("godot_project/assets/models/nexus_red.glb"),
       ]);
 
-      // Clone and mount the 3D Blender arena
       const mapRoot = mapProto.clone(true);
       mapRoot.traverse((obj) => {
         if (obj.isMesh) {
@@ -273,28 +260,20 @@ export class WuXing3DRenderer {
               obj.material.needsUpdate = true;
             }
           }
-          if (obj.name === "River_Water") {
-            this.animatedRiver = obj;
-          }
+          if (obj.name === "River_Water") this.animatedRiver = obj;
           if (obj.name.startsWith("FloatingSpire_")) {
             this.animatedSpires.push({ obj, baseY: obj.position.y, phase: this.animatedSpires.length * 1.1 });
           }
-          if (obj.name === "ARAM_Chasm_Mist") {
-            this.animatedMist = obj;
-          }
+          if (obj.name === "ARAM_Chasm_Mist") this.animatedMist = obj;
         }
       });
       this.mapGroup.add(mapRoot);
 
-      // Instantiate real 3D Blender Pagoda Turrets & Crystal Nexuses at exact match tower coordinates!
       match.towers.forEach((t) => {
         const proto = t.nexus ? (t.team === 0 ? nbProto : nrProto) : (t.team === 0 ? tbProto : trProto);
         const inst = proto.clone(true);
-        const pos = this.g2w(t.x, t.y, t.nexus ? 0.28 : 0.08);
-        inst.position.copy(pos);
-        // Scale to crisp LoL proportions relative to 42m map
-        const sc = t.nexus ? 0.72 : 0.62;
-        inst.scale.setScalar(sc);
+        inst.position.copy(this.g2w(t.x, t.y, t.nexus ? 0.28 : 0.08));
+        inst.scale.setScalar(t.nexus ? 0.72 : 0.62);
         let crystalObj = null;
         inst.traverse((c) => {
           if (c.isMesh) {
@@ -318,15 +297,14 @@ export class WuXing3DRenderer {
 
     const group = new THREE.Group();
 
-    // Soft ground shadow disc
-    const shRad = u.kind === "HERO" ? 0.56 : u.kind === "JUNGLE" ? (u.monsterKind === "BARON" ? 1.1 : u.monsterKind === "DRAKE" ? 0.95 : 0.72) : (u.mtype === "CANNON" ? 0.44 : 0.34);
+    const shRad = u.kind === "HERO" ? 0.56 : u.kind === "JUNGLE" ? (u.monsterKind === "BARON" ? 1.15 : u.monsterKind === "DRAKE" ? 0.96 : 0.74) : (u.mtype === "CANNON" ? 0.46 : 0.36);
     const shadowMesh = new THREE.Mesh(this.geoCircle, this.matShadow);
     shadowMesh.rotation.x = -Math.PI / 2;
     shadowMesh.position.y = 0.09;
     shadowMesh.scale.setScalar(shRad);
     group.add(shadowMesh);
 
-    // Selection / Team ground ring for heroes
+    // Dotted pixel-style selection ring beneath heroes (just like screenshot's green dotted circle!)
     let ringMesh = null;
     if (u.kind === "HERO") {
       const col = u.isPlayer ? 0xfacc15 : (u.team === 0 ? 0x38bdf8 : 0xe84057);
@@ -338,53 +316,43 @@ export class WuXing3DRenderer {
       group.add(ringMesh);
     }
 
-    // Upright 2.5D Q-Chibi Billboard Sprite Plane
-    let texUrl = "";
-    let isSheet = false;
-    let spriteH = 1.52;
-    if (u.kind === "HERO") {
-      if (FLAGSHIP_ANIM_IDS.has(u.heroId)) {
-        texUrl = `godot_project/assets/sprites/animations/hero_${String(u.heroId).padStart(3, "0")}_sheet.png`;
-        isSheet = true;
-      } else {
-        texUrl = `godot_project/assets/sprites/heroes/hero_${String(u.heroId).padStart(3, "0")}.png`;
-      }
-      spriteH = 1.62;
-    } else if (u.kind === "MINION") {
-      texUrl = `godot_project/assets/sprites/world/minion_${u.team === 0 ? "blue" : "red"}_${u.mtype.toLowerCase()}.png`;
-      spriteH = u.mtype === "CANNON" ? 1.25 : 0.96;
-    } else if (u.kind === "JUNGLE") {
-      const mp = {
-        BLUE_BUFF: "monster_blue_buff",
-        RED_BUFF: "monster_red_buff",
-        WOLF: "monster_wolf",
-        DRAKE: "monster_drake",
-        BARON: "monster_baron",
-      };
-      texUrl = `godot_project/assets/sprites/world/${mp[u.monsterKind] || "monster_wolf"}.png`;
-      spriteH = u.monsterKind === "BARON" ? 3.1 : u.monsterKind === "DRAKE" ? 2.75 : u.monsterKind === "WOLF" ? 1.75 : 2.25;
-    }
+    // Dedicated crisp offscreen pixel canvas (48x48 for heroes/minions, 64x64 for jungle bosses)
+    const pixSz = u.kind === "JUNGLE" ? 64 : 48;
+    const pCanvas = document.createElement("canvas");
+    pCanvas.width = pixSz;
+    pCanvas.height = pixSz;
+    const pCtx = pCanvas.getContext("2d");
 
-    const tex = this._getTexture(texUrl, isSheet);
+    // STRICT NearestFilter for razor-sharp HD-2D pixel art (zero blurry interpolation!)
+    const tex = new THREE.CanvasTexture(pCanvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const spriteH =
+      u.kind === "HERO" ? 1.88 :
+      u.kind === "MINION" ? (u.mtype === "CANNON" ? 1.38 : 1.18) :
+      (u.monsterKind === "BARON" ? 3.2 : u.monsterKind === "DRAKE" ? 2.8 : u.monsterKind === "WOLF" ? 1.85 : 2.35);
+
     const spMat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
-      alphaTest: 0.15,
+      alphaTest: 0.25,
       side: THREE.DoubleSide,
     });
     const spriteMesh = new THREE.Mesh(this.geoPlane, spMat);
     spriteMesh.scale.set(spriteH, spriteH, 1);
-    spriteMesh.position.y = spriteH * 0.48 + 0.08;
+    spriteMesh.position.y = spriteH * 0.44 + 0.08;
     group.add(spriteMesh);
 
     this.unitsGroup.add(group);
-    vis = { group, spriteMesh, ringMesh, shadowMesh, spriteH, isSheet, tex, mat: spMat };
+    vis = { group, spriteMesh, ringMesh, shadowMesh, spriteH, pCanvas, pCtx, tex, mat: spMat, lastRedraw: -99, lastState: -1, lastFlash: false };
     this.unitVisuals.set(u, vis);
     return vis;
   }
 
   _syncVfx(match) {
-    // Clear previous frame dynamic VFX meshes cleanly (geometries are shared, only small mats disposed)
     for (const m of this.vfxMeshes) {
       this.vfxGroup.remove(m);
       if (m.material && m.material._ephemeral) m.material.dispose();
@@ -396,7 +364,7 @@ export class WuXing3DRenderer {
       this.vfxMeshes.push(mesh);
     };
 
-    // 1. Move click emerald rings
+    // 1. Move click emerald pixel rings
     match.clickPings.forEach((p) => {
       const t = p.age / 0.45;
       const mat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: Math.max(0, 1 - t), side: THREE.DoubleSide, depthWrite: false });
@@ -408,18 +376,18 @@ export class WuXing3DRenderer {
       addVfx(m);
     });
 
-    // 2. Ground Zones, AoE Blasts, Slash Arcs & Shrines
+    // 2. Ground Zones & AoE Blasts with Dotted Pixel-Grid Warning Circles (like screenshot's red grid circle!)
     match.zones.forEach((z) => {
-      const r3 = Math.max(0.35, z.r / 100.0);
+      const r3 = Math.max(0.4, z.r / 100.0);
       const pos = this.g2w(z.x, z.y, 0.14);
-      const col = new THREE.Color(z.col || "#38bdf8");
+      const hexStr = z.col || "#ef4444";
       if (z.kind === "SLASH") {
         const a = Math.max(0, 1 - z.age / z.dur);
-        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: a * 0.78, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(hexStr), transparent: true, opacity: a * 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
         mat._ephemeral = true;
         const m = new THREE.Mesh(this.geoRing, mat);
         m.rotation.x = -Math.PI / 2;
-        m.position.set(pos.x, 0.65, pos.z);
+        m.position.set(pos.x, 0.72, pos.z);
         m.scale.setScalar(r3 * (0.8 + (1 - a) * 0.4));
         addVfx(m);
       } else if (z.kind === "LIGHTNING") {
@@ -431,35 +399,29 @@ export class WuXing3DRenderer {
         bolt.scale.set(2.2, 4.4, 2.2);
         addVfx(bolt);
       } else {
-        const fillMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false });
-        fillMat._ephemeral = true;
-        const disc = new THREE.Mesh(this.geoCircle, fillMat);
+        const gridTex = this._getPixelAoETexture(hexStr);
+        const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+        mat._ephemeral = true;
+        const disc = new THREE.Mesh(this.geoPlane, mat);
         disc.rotation.x = -Math.PI / 2;
         disc.position.copy(pos);
-        disc.scale.setScalar(r3);
+        disc.scale.set(r3 * 2, r3 * 2, 1);
         addVfx(disc);
-
-        const ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        ringMat._ephemeral = true;
-        const ring = new THREE.Mesh(this.geoRing, ringMat);
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.set(pos.x, 0.16, pos.z);
-        ring.scale.setScalar(r3);
-        addVfx(ring);
       }
     });
 
-    // 3. Enemy Turret Range Warning Rings + Active Turret Laser Beams
+    // 3. Enemy Turret Dotted Pixel Warning Zone + Laser Beams
     match.towers.forEach((t) => {
       if (!t.alive) return;
       if (!t.nexus && t.team !== match.player.team && Math.hypot(t.x - match.player.x, t.y - match.player.y) < 580) {
         const danger = t.target === match.player;
-        const mat = new THREE.MeshBasicMaterial({ color: danger ? 0xef4444 : 0xfb923c, transparent: true, opacity: danger ? 0.72 : 0.34, side: THREE.DoubleSide, depthWrite: false });
+        const gridTex = this._getPixelAoETexture(danger ? "#ef4444" : "#fb923c");
+        const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: danger ? 0.85 : 0.45, side: THREE.DoubleSide, depthWrite: false });
         mat._ephemeral = true;
-        const ring = new THREE.Mesh(this.geoRing, mat);
+        const ring = new THREE.Mesh(this.geoPlane, mat);
         ring.rotation.x = -Math.PI / 2;
         ring.position.copy(this.g2w(t.x, t.y, 0.13));
-        ring.scale.setScalar(4.3);
+        ring.scale.set(8.6, 8.6, 1);
         addVfx(ring);
       }
       if (t.target && t.target.alive) {
@@ -467,7 +429,7 @@ export class WuXing3DRenderer {
         const end = this.g2w(t.target.x, t.target.y, 0.75);
         const diff = new THREE.Vector3().subVectors(end, start);
         const len = diff.length();
-        const mat = new THREE.MeshBasicMaterial({ color: t.team === 0 ? 0x38bdf8 : 0xf87171, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false });
+        const mat = new THREE.MeshBasicMaterial({ color: t.team === 0 ? 0x38bdf8 : 0xf87171, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
         mat._ephemeral = true;
         const beam = new THREE.Mesh(this.geoBeam, mat);
         beam.position.copy(start).addScaledVector(diff, 0.5);
@@ -481,7 +443,7 @@ export class WuXing3DRenderer {
     match.projectiles.forEach((p) => {
       const pos = this.g2w(p.x, p.y, 0.88);
       const rad = Math.min(0.32, Math.max(0.14, p.r / 120.0));
-      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.col || "#60a5fa"), transparent: true, opacity: 0.94, blending: THREE.AdditiveBlending });
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.col || "#60a5fa"), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
       mat._ephemeral = true;
       const orb = new THREE.Mesh(this.geoSphere, mat);
       orb.position.copy(pos);
@@ -507,7 +469,7 @@ export class WuXing3DRenderer {
 
     const tSec = match.elapsed || 0;
 
-    // 1. Update LoL ~55° Pitch 3D Camera centered smoothly on match.camX / match.camY
+    // 1. Update LoL ~53° Pitch 3D Camera
     const target = this.g2w(match.camX, match.camY, 0.2);
     const pitchRad = THREE.MathUtils.degToRad(53);
     const camY = Math.sin(pitchRad) * this.camDist;
@@ -515,11 +477,10 @@ export class WuXing3DRenderer {
     this.camera.position.set(target.x, camY, target.z + camBackZ);
     this.camera.lookAt(target);
 
-    // Keep directional sun shadow frustum centered on camera target for crisp real-time shadows everywhere!
     this.sunLight.position.set(target.x + 14, 24, target.z + 12);
     this.sunLight.target.position.copy(target);
 
-    // 2. Subtle living environment animations (water caustics scroll, floating ARAM spires, rotating nexus crystals!)
+    // 2. Environment Animations
     if (this.animatedRiver && this.animatedRiver.material && this.animatedRiver.material.map) {
       this.animatedRiver.material.map.offset.x = (tSec * 0.035) % 1;
       this.animatedRiver.material.map.offset.y = (tSec * 0.015) % 1;
@@ -527,11 +488,9 @@ export class WuXing3DRenderer {
     for (const sp of this.animatedSpires) {
       sp.obj.position.y = sp.baseY + Math.sin(tSec * 0.65 + sp.phase) * 0.24;
     }
-    if (this.animatedMist) {
-      this.animatedMist.position.x = Math.sin(tSec * 0.12) * 1.4;
-    }
+    if (this.animatedMist) this.animatedMist.position.x = Math.sin(tSec * 0.12) * 1.4;
 
-    // 3. Sync 3D Turrets & Nexuses visibility + crystal levitation spin
+    // 3. Sync 3D Turrets & Nexuses
     match.towers.forEach((t) => {
       const tm = this.towerMeshes.get(t);
       if (!tm) return;
@@ -542,7 +501,7 @@ export class WuXing3DRenderer {
       }
     });
 
-    // 4. Sync all alive 2.5D upright Q-chibi billboard units (Heroes, Minions, Jungle Bosses)
+    // 4. Sync ALL Procedural Animated HD-2D Pixel Rigs (Heroes, Wooden Golem Minions, Jungle Bosses!)
     const aliveSet = new Set();
     const allUnits = [
       ...match.heroes.filter((h) => h.alive),
@@ -555,7 +514,6 @@ export class WuXing3DRenderer {
       const vis = this._getOrCreateUnitVisual(u);
       vis.group.visible = true;
 
-      // Ground height adjustment (river is recessed at -0.25, lanes at +0.06)
       let elev = 0.06;
       if (this.mode === "THREE_LANE") {
         const wx = u.x / 100.0 - this.mapHalfW;
@@ -564,59 +522,46 @@ export class WuXing3DRenderer {
         if (dRiv < 2.2 && Math.hypot(wx, wz) > 2.6) elev = -0.22;
       }
       vis.group.position.copy(this.g2w(u.x, u.y, elev));
-
-      // Make sprite plane face the camera cleanly (upright 2.5D billboard with LoL readability!)
       vis.spriteMesh.quaternion.copy(this.camera.quaternion);
 
-      // Horizontal flip + walk bob + 4x4 animation sheet UV frame!
       const flip = (u.fx !== undefined && u.fx < -0.1) ? -1 : 1;
-      let bob = 0;
-      if (u.kind === "HERO") {
-        if (vis.isSheet) {
-          const fps = u.animState >= 1 ? 8 : 4;
-          const colFrame = Math.floor(u.animTimer * fps) % 4;
-          // Three.js UV origin is bottom-left; row 0 of PNG is top -> offset.y = (3 - animState) * 0.25
-          vis.tex.offset.set(colFrame * 0.25, (3 - u.animState) * 0.25);
-        } else {
-          bob = Math.abs(Math.sin(u.walkBob || 0)) * 0.14;
-        }
-        vis.mat.opacity = u.status && u.status.stealth > 0 ? 0.42 : 1.0;
-      } else if (u.kind === "MINION") {
-        bob = Math.abs(Math.sin(u.bob || 0)) * 0.08;
-      } else if (u.kind === "JUNGLE") {
-        if (u.monsterKind === "DRAKE" || u.monsterKind === "RED_BUFF") {
-          bob = Math.sin(tSec * 3.5) * 0.16 + 0.16;
-        }
-      }
-
-      // Hit flash brightness feedback
-      if (u.hitFlash > 0.15) {
-        vis.mat.color.setRGB(1.65, 1.35, 1.35);
-      } else {
-        vis.mat.color.setRGB(1, 1, 1);
-      }
-
       vis.spriteMesh.scale.set(vis.spriteH * flip, vis.spriteH, 1);
-      vis.spriteMesh.position.y = vis.spriteH * 0.48 + 0.08 + bob;
+
+      // Update pixel skeletal frame at crisp 15fps (or immediately on state/hit change) for ultra-smooth 60fps WebGL!
+      const isFlashing = (u.hitFlash || 0) > 0.18;
+      const curState = u.kind === "HERO" ? u.animState : 0;
+      const fpsInterval = u.kind === "HERO" ? 0.065 : 0.095;
+      if (tSec - vis.lastRedraw >= fpsInterval || curState !== vis.lastState || isFlashing !== vis.lastFlash) {
+        if (u.kind === "HERO") {
+          renderHeroToCanvas(u.data, u.animState, tSec, u.hitFlash || 0, vis.pCanvas, vis.pCtx);
+          vis.mat.opacity = u.status && u.status.stealth > 0 ? 0.42 : 1.0;
+        } else if (u.kind === "MINION") {
+          renderMinionToCanvas(u, tSec, vis.pCanvas, vis.pCtx);
+        } else if (u.kind === "JUNGLE") {
+          renderMonsterToCanvas(u, tSec, vis.pCanvas, vis.pCtx);
+        }
+        vis.tex.needsUpdate = true;
+        vis.lastRedraw = tSec;
+        vis.lastState = curState;
+        vis.lastFlash = isFlashing;
+      }
     });
 
-    // Hide dead/despawned units & prune dead minions/monsters
     for (const [u, vis] of this.unitVisuals.entries()) {
       if (!aliveSet.has(u)) {
         if (u.kind === "HERO") {
           vis.group.visible = false;
         } else {
           this.unitsGroup.remove(vis.group);
+          if (vis.tex) vis.tex.dispose();
           if (vis.mat) vis.mat.dispose();
           this.unitVisuals.delete(u);
         }
       }
     }
 
-    // 5. Sync 3D Spell VFX
+    // 5. Sync 3D + Pixel-Grid VFX & Render WebGL
     this._syncVfx(match);
-
-    // 6. Render 3D WebGL frame!
     this.renderer.render(this.scene, this.camera);
   }
 }

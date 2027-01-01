@@ -1,176 +1,156 @@
 extends Node3D
 class_name PixelHeroRig
-## 《五行靈域：百將亂鬥》 Godot 4.3+ Procedural Modular Pixel-Art Rig (HD-2D Edition)
-## Generates crisp 48x48 nearest-neighbor pixel-art sprites with 1px dark-plum outlines (#1b121c),
-## 4-tone cel shading, 8 faction palettes, modular headgear/back relics/weapons, and real-time
-## skeletal animation directly onto a Sprite3D billboard (zero external hero PNG bloat for Android APK!).
+## 《五行靈域：百將亂鬥》 Godot 4.3+ TRUE 3D Articulated Skeletal Pixel-Art Rig (`3D骨架像素`)
+## Builds a hierarchical 3D bone tree (hips -> spine -> head/hat/back_relic + arm_l/arm_r/weapon + leg_l/leg_r)
+## using stepped 3-band Toon StandardMaterial3D shading. Render inside a SubViewportContainer (stretch_shrink = 3)
+## with res://assets/shaders/pixel_outline.gdshader for crisp 1px 3D pixel-art silhouettes on Android & Web!
 
-const GRID_SIZE := 48
-const OUTLINE_COL := Color("#1b121c")
-const SKIN_RAMP := [Color("#b37252"), Color("#e3a682"), Color("#ffd0ad"), Color("#ffebdb")]
-const GOLD_RAMP := [Color("#7a4f12"), Color("#c78b24"), Color("#f7ca48"), Color("#fff6b0")]
-const STEEL_RAMP := [Color("#3d4a5c"), Color("#6c7f99"), Color("#a8bed9"), Color("#ebf5ff")]
-
-const FACTION_PRIMARY := {
-	"metal_snowblade": [Color("#2f4e70"), Color("#4b7aa8"), Color("#89bce6"), Color("#e0f4ff")],
-	"water_pagoda":    [Color("#1c4e63"), Color("#2b829e"), Color("#5ec4db"), Color("#c6f4ff")],
-	"wood_worldtree":  [Color("#1f4a27"), Color("#367d3d"), Color("#6ec25b"), Color("#c8f29e")],
-	"fire_caldera":    [Color("#5c181d"), Color("#a6292e"), Color("#e65045"), Color("#ff9f7a")],
-	"earth_pyramid":   [Color("#6e4c1a"), Color("#b8842c"), Color("#e8bc54"), Color("#fff0a8")],
-	"mortal_citadel":  [Color("#253952"), Color("#3e5f85"), Color("#6a95bf"), Color("#b5d6f5")],
-	"abyss_maelstrom": [Color("#1c2047"), Color("#343e82"), Color("#5c70c4"), Color("#a8baff")],
-	"celestial_mystic":[Color("#4f4d6e"), Color("#8784ab"), Color("#c8c5e3"), Color("#f7f5ff")],
+const FACTION_COLOR := {
+	"metal_snowblade": Color("#4b7aa8"),
+	"water_pagoda":    Color("#2b829e"),
+	"wood_worldtree":  Color("#367d3d"),
+	"fire_caldera":    Color("#a6292e"),
+	"earth_pyramid":   Color("#b8842c"),
+	"mortal_citadel":  Color("#3e5f85"),
+	"abyss_maelstrom": Color("#343e82"),
+	"celestial_mystic":Color("#8784ab"),
 }
 
 @export var hero_id: int = 1
 @export var faction_id: String = "metal_snowblade"
-@export var role_id: String = "FIGHTER"
 @export var weapon_type: String = "sword"
 @export var has_gold_halo: bool = true
 
-var sprite3d: Sprite3D
-var img: Image
-var tex: ImageTexture
-var anim_state: int = 0  # 0=IDLE, 1=WALK, 2=ATTACK, 3=CAST
+var body_pivot: Node3D
+var hips: Node3D
+var spine: Node3D
+var head: Node3D
+var arm_l: Node3D
+var arm_r: Node3D
+var leg_l: Node3D
+var leg_r: Node3D
+var back_relic: Node3D
+
+var anim_state: int = 0 # 0=IDLE, 1=WALK, 2=ATTACK, 3=CAST
 var hit_flash: float = 0.0
-var _accum: float = 0.0
 var _time: float = 0.0
 
 
 func _ready() -> void:
-	img = Image.create(GRID_SIZE, GRID_SIZE, false, Image.FORMAT_RGBA8)
-	tex = ImageTexture.create_from_image(img)
-	sprite3d = Sprite3D.new()
-	sprite3d.texture = tex
-	sprite3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sprite3d.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sprite3d.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sprite3d.pixel_size = 1.88 / float(GRID_SIZE)
-	sprite3d.position = Vector3(0.0, 0.94, 0.0)
-	add_child(sprite3d)
-	_redraw_frame()
+	_build_3d_skeleton()
 
 
 func configure_from_hero_dict(h: Dictionary) -> void:
 	hero_id = int(h.get("id", 1))
 	faction_id = String(h.get("faction", "metal_snowblade"))
-	role_id = String(h.get("role", "FIGHTER"))
 	var txt := "%s %s" % [String(h.get("cn_name", "")), String(h.get("title", ""))]
 	if "槍" in txt or "戟" in txt:
 		weapon_type = "spear"
 	elif "扇" in txt:
 		weapon_type = "fan"
-	elif "弓" in txt or "箭" in txt:
-		weapon_type = "bow"
-	elif "杖" in txt or "法" in txt:
-		weapon_type = "staff"
+	elif "斧" in txt or "錘" in txt:
+		weapon_type = "axe"
 	else:
 		weapon_type = "sword"
 	has_gold_halo = (hero_id % 3 == 1) or ("仙" in txt) or ("道" in txt)
-	if img != null:
-		_redraw_frame()
+	if body_pivot:
+		body_pivot.queue_free()
+		_build_3d_skeleton()
+
+
+func _make_toon_mat(col: Color, emit: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	m.roughness = 0.85
+	if emit:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = 0.65
+	return m
+
+
+func _add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = sz
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _build_3d_skeleton() -> void:
+	var primary: Color = FACTION_COLOR.get(faction_id, Color("#4b7aa8"))
+	var m_robe := _make_toon_mat(primary)
+	var m_gold := _make_toon_mat(Color("#f5c445"))
+	var m_skin := _make_toon_mat(Color("#ffd2b0"))
+	var m_hair := _make_toon_mat(Color("#dce6f5") if hero_id % 2 == 1 else Color("#2a273b"))
+	var m_steel := _make_toon_mat(Color("#dceeff"), true)
+
+	body_pivot = Node3D.new()
+	add_child(body_pivot)
+	hips = Node3D.new()
+	hips.position = Vector3(0.0, 0.48, 0.0)
+	body_pivot.add_child(hips)
+
+	# Articulated 3D Legs
+	leg_l = Node3D.new(); leg_l.position = Vector3(-0.18, 0.0, 0.0); hips.add_child(leg_l)
+	leg_r = Node3D.new(); leg_r.position = Vector3( 0.18, 0.0, 0.0); hips.add_child(leg_r)
+	_add_box(leg_l, Vector3(0.24, 0.44, 0.26), Vector3(0, -0.22, 0), m_robe)
+	_add_box(leg_r, Vector3(0.24, 0.44, 0.26), Vector3(0, -0.22, 0), m_robe)
+
+	# Spine + Torso + Gold Belt
+	spine = Node3D.new(); hips.add_child(spine)
+	_add_box(spine, Vector3(0.66, 0.64, 0.44), Vector3(0, 0.34, 0), m_robe)
+	_add_box(spine, Vector3(0.70, 0.14, 0.48), Vector3(0, 0.16, 0), m_gold)
+
+	# 3D Back Floating Golden Beads Halo
+	back_relic = Node3D.new(); back_relic.position = Vector3(0, 1.05, -0.28); spine.add_child(back_relic)
+	if has_gold_halo:
+		for i in range(8):
+			var a := (float(i) / 8.0) * TAU
+			_add_box(back_relic, Vector3(0.18, 0.18, 0.18), Vector3(cos(a) * 0.58, sin(a) * 0.58, 0), m_gold)
+
+	# Oversized Cute 3D Chibi Head + Hair
+	head = Node3D.new(); head.position = Vector3(0, 0.72, 0); spine.add_child(head)
+	_add_box(head, Vector3(0.76, 0.70, 0.72), Vector3(0, 0.36, 0), m_skin)
+	_add_box(head, Vector3(0.84, 0.28, 0.80), Vector3(0, 0.64, -0.02), m_hair)
+
+	# Articulated 3D Arms + Weapon
+	arm_l = Node3D.new(); arm_l.position = Vector3(-0.44, 0.56, 0); spine.add_child(arm_l)
+	arm_r = Node3D.new(); arm_r.position = Vector3( 0.44, 0.56, 0); spine.add_child(arm_r)
+	_add_box(arm_l, Vector3(0.22, 0.44, 0.22), Vector3(0, -0.20, 0), m_robe)
+	_add_box(arm_r, Vector3(0.22, 0.44, 0.22), Vector3(0, -0.20, 0), m_robe)
+	var wep_len := 1.85 if weapon_type == "spear" else 1.20
+	_add_box(arm_r, Vector3(0.12, wep_len, 0.10), Vector3(0, -0.35, wep_len * 0.45), m_steel)
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	_accum += delta
 	if hit_flash > 0.0:
 		hit_flash = maxf(0.0, hit_flash - delta * 4.0)
-	if _accum >= 0.07:
-		_accum = 0.0
-		_redraw_frame()
+	if not hips:
+		return
 
+	var walk_w := sin(_time * 12.5) if anim_state == 1 else 0.0
+	hips.position.y = 0.48 + (absf(cos(_time * 12.5)) * 0.11 if anim_state == 1 else sin(_time * 3.2) * 0.03)
+	leg_l.rotation.x = walk_w * 0.72
+	leg_r.rotation.x = -walk_w * 0.72
+	back_relic.rotation.z = _time * 1.4
 
-func _px(x: int, y: int, col: Color) -> void:
-	if x >= 0 and x < GRID_SIZE and y >= 0 and y < GRID_SIZE:
-		img.set_pixel(x, y, col)
+	if anim_state == 2:
+		var p := fmod(_time * 3.6, 1.0)
+		spine.rotation.y = -0.35 + sin(p * PI) * 0.85
+		arm_r.rotation.x = -2.2 + p * 2.9
+	elif anim_state == 3:
+		arm_r.rotation.x = -2.35
+		arm_l.rotation.x = -2.15
+	else:
+		spine.rotation.y = walk_w * 0.14
+		arm_l.rotation.x = -walk_w * 0.55
+		arm_r.rotation.x = -0.35 + walk_w * 0.45
 
-
-func _fill_ellipse(cx: float, cy: float, rx: float, ry: float, ramp: Array) -> void:
-	for y in range(int(cy - ry - 1), int(cy + ry + 2)):
-		if y < 0 or y >= GRID_SIZE:
-			continue
-		for x in range(int(cx - rx - 1), int(cx + rx + 2)):
-			if x < 0 or x >= GRID_SIZE:
-				continue
-			var nx := (float(x) - cx) / maxf(0.5, rx)
-			var ny := (float(y) - cy) / maxf(0.5, ry)
-			if nx * nx + ny * ny <= 1.0:
-				var l := -nx * 0.45 - ny * 0.65
-				var idx := 3 if l > 0.58 else (2 if l > 0.14 else (0 if l < -0.32 else 1))
-				img.set_pixel(x, y, ramp[idx])
-
-
-func _fill_rect_shaded(x0: int, y0: int, w: int, h: int, ramp: Array) -> void:
-	for dy in range(h):
-		for dx in range(w):
-			var idx := 1
-			if dy == 0 or (dx == 0 and dy < h - 1):
-				idx = 2
-			if dy >= h - 1 or dx >= w - 1:
-				idx = 0
-			_px(x0 + dx, y0 + dy, ramp[idx])
-
-
-func _apply_pixel_outline() -> void:
-	var outline_pts: Array[Vector2i] = []
-	for y in range(GRID_SIZE):
-		for x in range(GRID_SIZE):
-			if img.get_pixel(x, y).a > 0.1:
-				continue
-			var hit := false
-			if x > 0 and img.get_pixel(x - 1, y).a > 0.1:
-				hit = true
-			elif x < GRID_SIZE - 1 and img.get_pixel(x + 1, y).a > 0.1:
-				hit = true
-			elif y > 0 and img.get_pixel(x, y - 1).a > 0.1:
-				hit = true
-			elif y < GRID_SIZE - 1 and img.get_pixel(x, y + 1).a > 0.1:
-				hit = true
-			if hit:
-				outline_pts.append(Vector2i(x, y))
-	for pt in outline_pts:
-		img.set_pixel(pt.x, pt.y, OUTLINE_COL)
-
-
-func _redraw_frame() -> void:
-	img.fill(Color(0, 0, 0, 0))
-	var robe: Array = FACTION_PRIMARY.get(faction_id, FACTION_PRIMARY["metal_snowblade"])
-	var is_walk := anim_state == 1
-	var is_atk := anim_state == 2
-	var stride := int(round(sin(_time * 12.0) * 3.0)) if is_walk else 0
-	var bounce := -absi(int(round(cos(_time * 12.0) * 1.6))) if is_walk else int(round(sin(_time * 3.4) * 0.8))
-	var cx := 24 + (3 if is_atk else 0)
-	var cy := 29 + bounce
-
-	# Back Golden Floating Beads Halo
-	if has_gold_halo:
-		for i in range(7):
-			var a := PI + (float(i) / 6.0) * PI + sin(_time * 2.2) * 0.14
-			_fill_ellipse(float(cx) + cos(a) * 11.0, float(cy - 9) + sin(a) * 8.0, 1.8, 1.8, GOLD_RAMP)
-
-	# Animated Legs
-	_fill_rect_shaded(cx - 5 + stride, cy + 9, 4, 5, robe)
-	_fill_rect_shaded(cx + 1 - stride, cy + 9, 4, 5, robe)
-
-	# Torso Robe / Armor
-	_fill_rect_shaded(cx - 6, cy - 1, 12, 11, robe)
-	_fill_rect_shaded(cx - 6, cy + 5, 12, 2, GOLD_RAMP)
-
-	# Cute 2-Head-Tall Chibi Head & Eyes
-	_fill_ellipse(float(cx), float(cy - 9), 7.0, 6.2, SKIN_RAMP)
-	_fill_ellipse(float(cx), float(cy - 13), 7.6, 4.2, GOLD_RAMP if hero_id % 4 == 0 else STEEL_RAMP)
-	for dy in range(3):
-		_px(cx - 4, cy - 10 + dy, Color("#191224"))
-		_px(cx + 3, cy - 10 + dy, Color("#191224"))
-	_px(cx - 4, cy - 10, Color.WHITE)
-	_px(cx + 3, cy - 10, Color.WHITE)
-
-	# Weapon
-	var wx := cx + 7 + (4 if is_atk else 0)
-	for k in range(12):
-		_px(wx + k, cy + 1 - (k / 2 if weapon_type != "spear" else 0), STEEL_RAMP[2])
-		_px(wx + k, cy - (k / 2 if weapon_type != "spear" else 0), STEEL_RAMP[3])
-
-	_apply_pixel_outline()
-	tex.update(img)
+	body_pivot.rotation.x = -0.32 if hit_flash > 0.14 else 0.0

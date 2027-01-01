@@ -1637,6 +1637,13 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   document.getElementById("btn-shop").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
   document.getElementById("hud-gold-pill").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
   document.getElementById("btn-close-shop").onclick = () => { document.getElementById("shop-modal").style.display = "none"; };
+  const btnPx = document.getElementById("btn-pixel-scale");
+  if (btnPx) {
+    btnPx.onclick = () => {
+      const ps = renderer3d.cyclePixelScale();
+      btnPx.textContent = ps === 1 ? "🎨 3D像素: HD" : `🎨 3D像素: ${ps}x`;
+    };
+  }
   document.getElementById("btn-toggle-ctrl").onclick = () => {
     isMobileMode = !isMobileMode;
     document.getElementById("mobile-controls").style.display = isMobileMode ? "block" : "none";

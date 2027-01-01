@@ -12,6 +12,8 @@ var current_target: BaseUnit = null
 var _fire_cd: float = 0.0
 var _aggro_hero: BaseUnit = null
 var _aggro_timer: float = 0.0
+var _heat_target: BaseUnit = null
+var _heat_stacks: int = 0
 
 
 func setup_structure(p_team: int, p_pos: Vector2, p_is_nexus: bool, p_lane: String = "MID", p_tier: int = 1) -> void:
@@ -22,15 +24,30 @@ func setup_structure(p_team: int, p_pos: Vector2, p_is_nexus: bool, p_lane: Stri
 	tier = p_tier
 	unit_kind = "NEXUS" if p_is_nexus else "TOWER"
 	unit_name = ("主堡水晶" if p_is_nexus else "%s路 %d塔" % [p_lane, p_tier])
-	collision_radius = 64.0 if p_is_nexus else 42.0
-	max_hp = 4500.0 if p_is_nexus else (2600.0 + p_tier * 350.0)
+	collision_radius = 64.0 if p_is_nexus else 44.0
+	max_hp = 6500.0 if p_is_nexus else (3300.0 + p_tier * 520.0)
 	hp = max_hp
-	base_armor = 65.0
-	base_mr = 65.0
-	base_ad = 145.0 + p_tier * 22.0
+	base_armor = 75.0
+	base_mr = 75.0
+	base_ad = 165.0 + p_tier * 20.0
 	attack_range = 430.0
-	attack_speed = 0.85
+	attack_speed = 0.89
 	gold_bounty = 250
+
+
+func take_damage(raw_amount: float, damage_type: String, attacker: Node = null) -> float:
+	if attacker != null and attacker is BaseUnit and attacker.unit_kind == "HERO":
+		var arena := get_tree().get_first_node_in_group("battle_arena")
+		if arena:
+			var near := arena.get_enemy_units_in_radius(team, global_position, 520.0)
+			var has_minions := false
+			for u in near:
+				if u.unit_kind == "MINION":
+					has_minions = true
+					break
+			if not has_minions:
+				raw_amount *= 0.35
+	return super.take_damage(raw_amount, damage_type, attacker)
 
 
 func alert_hero_aggro(attacker_hero: BaseUnit) -> void:
@@ -87,13 +104,24 @@ func _fire_at(tgt: BaseUnit) -> void:
 	var arena := get_tree().get_first_node_in_group("battle_arena")
 	if arena == null:
 		return
+	var shot_dmg := base_ad
+	if tgt.unit_kind == "HERO":
+		if _heat_target == tgt:
+			_heat_stacks = mini(4, _heat_stacks + 1)
+		else:
+			_heat_target = tgt
+			_heat_stacks = 0
+		shot_dmg = base_ad * (1.0 + float(_heat_stacks) * 0.35)
+	else:
+		_heat_target = null
+		_heat_stacks = 0
 	var proj := Projectile.new()
 	proj.caster = self
 	proj.team = team
 	proj.global_position = global_position + Vector2(0, -48)
 	proj.target_unit = tgt
 	proj.speed = 920.0
-	proj.raw_damage = base_ad
+	proj.raw_damage = shot_dmg
 	proj.damage_type = "PHYS"
 	proj.hit_radius = 22.0
 	proj.vfx_color = Color(0.35, 0.85, 1.0) if team == GameConfig.TEAM_BLUE else Color(1.0, 0.45, 0.25)

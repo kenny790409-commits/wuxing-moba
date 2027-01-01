@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>《五行靈域：百將亂鬥》WuXing Rift MOBA — 線上試玩版</title>
   <link rel="icon" type="image/png" href="godot_project/assets/sprites/heroes/hero_001.png" />
   <script type="importmap">
@@ -24,8 +24,18 @@
       --blue: #0ac8b9;
       --red: #e84057;
       --green: #22c55e;
+      --safe-l: env(safe-area-inset-left, 0px);
+      --safe-r: env(safe-area-inset-right, 0px);
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
     }
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
       overflow: hidden; background: var(--bg); color: var(--text);
@@ -33,149 +43,183 @@
       touch-action: none;
     }
 
-    /* ==================== LOBBY SCREEN ==================== */
+    /* ==================== LOBBY SCREEN (Mobile-First + Desktop) ==================== */
     #lobby-screen {
       position: fixed; inset: 0; display: flex; flex-direction: column;
-      background: linear-gradient(180deg, rgba(6,12,20,0.72), rgba(6,12,20,0.95)),
+      background: linear-gradient(180deg, rgba(6,12,20,0.72), rgba(6,12,20,0.96)),
                   url('godot_project/assets/concept/moba_battlefield_concept.jpg') center/cover no-repeat;
       z-index: 20; overflow: hidden;
+      padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
     }
     .lobby-header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 10px; padding: 12px 18px;
+      gap: 8px; padding: 10px 14px;
       background: linear-gradient(180deg, rgba(10,20,32,0.96), rgba(8,14,22,0.92));
       border-bottom: 2px solid var(--gold);
       box-shadow: 0 4px 20px rgba(0,0,0,0.6);
     }
-    .title-block h1 { margin: 0; font-size: clamp(18px, 2.3vw, 25px); color: var(--gold-hi); letter-spacing: 1px; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
-    .title-block p { margin: 2px 0 0; font-size: 12px; color: #a0b4c8; }
-    .top-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .title-block h1 { margin: 0; font-size: clamp(15px, 2.2vw, 24px); color: var(--gold-hi); letter-spacing: 0.5px; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
+    .title-block p { margin: 2px 0 0; font-size: 11px; color: #a0b4c8; }
+    .top-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     button, select, input {
-      font-family: inherit; border-radius: 6px; border: 1px solid var(--border);
-      background: linear-gradient(180deg, #162436, #0d1722); color: var(--text); padding: 7px 12px; font-size: 13px;
+      font-family: inherit; border-radius: 7px; border: 1px solid var(--border);
+      background: linear-gradient(180deg, #162436, #0d1722); color: var(--text); padding: 7px 11px; font-size: 13px;
     }
-    button { cursor: pointer; transition: transform 0.08s, filter 0.15s; font-weight: 600; }
-    button:hover { filter: brightness(1.18); border-color: #f0e6d2; }
-    button:active { transform: scale(0.96); }
+    button { cursor: pointer; transition: transform 0.08s, filter 0.15s; font-weight: 700; }
+    button:hover { filter: brightness(1.16); border-color: #f0e6d2; }
+    button:active { transform: scale(0.95); }
     button.primary { background: linear-gradient(180deg, #0d5c75, #083a4d); border-color: #0ac8b9; color: #e0f7fa; }
     button.aram-btn { background: linear-gradient(180deg, #6b21a8, #4c1d95); border-color: #d8b4fe; color: #fff; }
     button.start-btn {
-      background: linear-gradient(180deg, #d8a643, #9e7222); color: #09121c;
-      border: 2px solid #f5e2b8; font-size: 15px; padding: 9px 24px; font-weight: 900;
+      background: linear-gradient(180deg, #e0ad48, #9e7222); color: #09121c;
+      border: 2px solid #f5e2b8; font-size: 14px; padding: 8px 18px; font-weight: 900;
       box-shadow: 0 0 18px rgba(200, 155, 60, 0.45);
     }
     .lobby-body {
-      flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 12px;
-      padding: 12px 18px; min-height: 0; overflow: hidden;
-    }
-    @media (max-width: 900px) {
-      .lobby-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding: 8px 10px; }
-      #hero-detail { max-height: 220px; }
+      flex: 1; display: grid; grid-template-columns: 1fr 330px; gap: 10px;
+      padding: 10px 14px; min-height: 0; overflow: hidden;
     }
     .roster-pane {
       display: flex; flex-direction: column; min-height: 0;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px;
     }
-    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
-    .filter-bar input { flex: 1; min-width: 140px; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; align-items: center; }
+    .filter-bar input { flex: 1; min-width: 120px; }
     #aram-bar {
-      display: none; flex-wrap: wrap; gap: 8px; align-items: center;
-      margin-bottom: 8px; padding: 8px 10px; border-radius: 8px;
+      display: none; flex-wrap: wrap; gap: 6px; align-items: center;
+      margin-bottom: 7px; padding: 6px 8px; border-radius: 8px;
       background: rgba(107, 33, 168, 0.28); border: 1px solid rgba(216, 180, 254, 0.55);
     }
     #hero-grid {
-      flex: 1; overflow-y: auto; display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 7px; padding-right: 4px;
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; padding-right: 4px;
     }
     .hero-card {
-      display: flex; flex-direction: column; align-items: center; padding: 6px 4px;
+      display: flex; flex-direction: column; align-items: center; padding: 6px 3px;
       border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(200,155,60,0.22);
       cursor: pointer; transition: border-color 0.12s, background 0.12s, transform 0.1s;
     }
-    .hero-card:hover { background: rgba(200,155,60,0.12); transform: translateY(-1px); }
-    .hero-card.selected { border: 2px solid #f0e6d2; background: rgba(200, 155, 60, 0.25); box-shadow: 0 0 12px rgba(200,155,60,0.35); }
+    .hero-card.selected { border: 2px solid #f0e6d2; background: rgba(200, 155, 60, 0.26); box-shadow: 0 0 12px rgba(200,155,60,0.35); }
     .hero-card img, .pix-art, #det-img, #hud-portrait { image-rendering: pixelated; image-rendering: crisp-edges; }
-    .hero-card img { width: 58px; height: 58px; object-fit: contain; border-radius: 6px; border: 1px solid rgba(200,155,60,0.45); }
+    .hero-card img { width: 54px; height: 54px; object-fit: contain; border-radius: 6px; border: 1px solid rgba(200,155,60,0.45); }
     .hero-card .hname { font-size: 11px; margin-top: 3px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-    .hero-card .hrole { font-size: 10px; color: var(--muted); }
-    .badge-anim { font-size: 9px; background: var(--gold); color: #09121c; border-radius: 4px; padding: 0 4px; font-weight: 800; margin-top: 2px; }
+    .hero-card .hrole { font-size: 9px; color: var(--muted); }
+    .badge-anim { font-size: 8px; background: var(--gold); color: #09121c; border-radius: 4px; padding: 0 4px; font-weight: 800; margin-top: 2px; }
 
     #hero-detail {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 12px; display: flex; flex-direction: column; overflow-y: auto;
+      padding: 10px; display: flex; flex-direction: column; overflow-y: auto;
+      -webkit-overflow-scrolling: touch; touch-action: pan-y;
     }
-    .detail-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
-    .detail-head img { width: 80px; height: 80px; object-fit: contain; background: radial-gradient(circle, rgba(200,155,60,0.22), rgba(9,18,28,0.9)); border-radius: 10px; border: 2px solid var(--gold); }
-    .detail-head h2 { margin: 0; font-size: 18px; color: var(--gold-hi); }
-    .detail-meta { font-size: 12px; color: var(--blue); margin-top: 2px; }
-    .detail-lore { font-size: 12px; color: var(--muted); margin: 4px 0 8px; line-height: 1.45; }
+    .detail-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+    .detail-head img { width: 68px; height: 68px; object-fit: contain; background: radial-gradient(circle, rgba(200,155,60,0.22), rgba(9,18,28,0.9)); border-radius: 10px; border: 2px solid var(--gold); flex-shrink: 0; }
+    .detail-head h2 { margin: 0; font-size: 16px; color: var(--gold-hi); }
+    .detail-meta { font-size: 11px; color: var(--blue); margin-top: 2px; }
+    .detail-lore { font-size: 11px; color: var(--muted); margin: 3px 0 6px; line-height: 1.4; }
     .skill-item {
-      margin-bottom: 6px; padding: 6px 8px; border-radius: 6px;
-      background: rgba(255,255,255,0.04); border-left: 3px solid var(--gold); font-size: 12px; line-height: 1.35;
+      margin-bottom: 5px; padding: 5px 7px; border-radius: 6px;
+      background: rgba(255,255,255,0.04); border-left: 3px solid var(--gold); font-size: 11px; line-height: 1.35;
     }
     .skill-item b { color: #f5d88e; }
-    .skill-item .cd { color: var(--blue); font-size: 11px; margin-left: 4px; }
+    .skill-item .cd { color: var(--blue); font-size: 10px; margin-left: 4px; }
 
-    /* ==================== BATTLE SCREEN & LoL-STYLE HUD ==================== */
+    /* Mobile Phone / Tablet Lobby Optimization */
+    @media (max-width: 900px) {
+      .lobby-header { padding: 7px 10px; gap: 6px; }
+      .title-block p { display: none; }
+      .top-controls button, .top-controls select { padding: 6px 9px; font-size: 12px; }
+      .lobby-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding: 6px 8px; gap: 6px; }
+      #hero-detail { max-height: 165px; padding: 8px; }
+      .detail-head img { width: 52px; height: 52px; }
+      .detail-lore { display: none; }
+    }
+    /* Phone Landscape Lobby (short height like 844x390) */
+    @media (max-height: 480px) {
+      .lobby-header { padding: 5px 10px; }
+      .title-block p { display: none; }
+      .lobby-body { grid-template-columns: 1fr 250px; grid-template-rows: 1fr; padding: 6px 8px; }
+      #hero-detail { max-height: none; }
+      .hero-card img { width: 44px; height: 44px; }
+    }
+
+    /* ==================== BATTLE SCREEN ==================== */
     #game-screen { position: fixed; inset: 0; display: none; background: #070c12; }
     #webgl-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
     #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 2; cursor: crosshair; background: transparent; }
 
-    /* Classic LoL Top-Center Scoreboard Wing (compact, never overlaps corners) */
+    /* Top-Center Slim Scoreboard */
     .hud-top {
-      position: fixed; top: 0; left: 50%; transform: translateX(-50%);
-      display: flex; align-items: center; gap: 10px; padding: 5px 16px 6px;
-      background: linear-gradient(180deg, rgba(9, 20, 32, 0.95), rgba(12, 24, 38, 0.86));
+      position: fixed; top: var(--safe-t); left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 8px; padding: 4px 14px 5px;
+      background: linear-gradient(180deg, rgba(9, 20, 32, 0.94), rgba(12, 24, 38, 0.84));
       border: 1.5px solid var(--gold); border-top: none; border-radius: 0 0 12px 12px;
       box-shadow: 0 3px 14px rgba(0,0,0,0.65);
-      font-size: 14px; font-weight: 800; z-index: 6; pointer-events: none; white-space: nowrap;
+      font-size: 13px; font-weight: 800; z-index: 8; pointer-events: none; white-space: nowrap;
     }
     .hud-top .blue { color: #38bdf8; text-shadow: 0 0 8px rgba(56,189,248,0.5); }
     .hud-top .red { color: #fb7185; text-shadow: 0 0 8px rgba(251,113,133,0.5); }
     .hud-top .clock { color: var(--gold-hi); font-variant-numeric: tabular-nums; padding: 0 7px; border-left: 1px solid rgba(200,155,60,0.4); border-right: 1px solid rgba(200,155,60,0.4); }
     .hud-top .kda { color: #f5d88e; font-size: 11px; font-weight: 700; }
 
-    /* Minimal Top-Left Collapsible Ping Drawer */
-    .hud-pings {
-      position: fixed; top: 8px; left: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; z-index: 8;
-    }
-    .hud-pings > button { padding: 5px 10px; font-size: 12px; border-color: var(--gold); background: rgba(9,18,28,0.92); }
+    /* Collapsible Drawers */
     .hud-drawer {
-      display: none; flex-direction: column; gap: 4px; padding: 6px;
-      background: rgba(9, 18, 28, 0.96); border: 1.5px solid var(--gold); border-radius: 8px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.75); min-width: 132px;
+      display: none; flex-direction: column; gap: 5px; padding: 6px;
+      background: rgba(9, 18, 28, 0.97); border: 1.5px solid var(--gold); border-radius: 10px;
+      box-shadow: 0 6px 22px rgba(0,0,0,0.8); min-width: 142px;
     }
     .hud-drawer.open { display: flex; }
-    .hud-drawer button { padding: 5px 8px; font-size: 11px; text-align: left; background: rgba(255,255,255,0.05); }
+    .hud-drawer button { padding: 7px 10px; font-size: 12px; text-align: left; background: rgba(255,255,255,0.06); }
 
-    /* Minimal Top-Right Shop + Collapsible Settings Menu */
+    /* Top-Right Action Bar (Ping + Shop + Menu) */
     .hud-top-right {
-      position: fixed; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; z-index: 8;
+      position: fixed; top: calc(6px + var(--safe-t)); right: calc(8px + var(--safe-r));
+      display: flex; flex-direction: column; align-items: flex-end; gap: 5px; z-index: 12;
     }
     .hud-top-right .tr-bar { display: flex; gap: 5px; }
-    .hud-top-right button { padding: 5px 10px; font-size: 12px; border-color: var(--gold); background: rgba(9,18,28,0.92); }
+    .hud-top-right .tr-bar button {
+      padding: 6px 10px; font-size: 12px; border-color: var(--gold);
+      background: rgba(9,18,28,0.92); min-height: 32px;
+    }
+    #btn-shop-quick {
+      display: none; align-items: center; gap: 4px;
+      border-color: #facc15; color: #fde047;
+    }
+    #btn-shop-quick.can-buy {
+      background: linear-gradient(180deg, #14532d, #052e16);
+      border-color: #4ade80; color: #bbf7d0;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.55);
+    }
 
     #kill-banner {
-      position: fixed; top: 42px; left: 50%; transform: translateX(-50%);
-      padding: 4px 14px; border-radius: 16px; max-width: 68vw;
+      position: fixed; top: calc(36px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+      padding: 4px 14px; border-radius: 16px; max-width: 62vw;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      background: linear-gradient(90deg, rgba(9,18,28,0.3), rgba(14,26,42,0.92), rgba(9,18,28,0.3));
-      color: #fde68a; font-size: 12px; font-weight: 800; z-index: 6; pointer-events: none;
+      background: linear-gradient(90deg, rgba(9,18,28,0.35), rgba(14,26,42,0.94), rgba(9,18,28,0.35));
+      color: #fde68a; font-size: 12px; font-weight: 800; z-index: 8; pointer-events: none;
       border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold);
       opacity: 0; transition: opacity 0.25s; text-shadow: 0 2px 4px #000;
     }
 
-    /* Classic LoL Sculpted Bottom Command Console */
+    /* Minimap Frame — Bottom-Right on PC, Top-Left on Mobile (Wild Rift / AoV standard!) */
+    .minimap-frame {
+      position: fixed; bottom: 8px; right: 10px; padding: 3px;
+      background: linear-gradient(135deg, #283546, #0a121c);
+      border: 2px solid var(--gold); border-radius: 8px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.85); z-index: 10;
+    }
+    #minimap-canvas { display: block; width: 164px; height: 164px; border-radius: 4px; cursor: pointer; }
+
+    /* ==================== DESKTOP PC BOTTOM CONSOLE ==================== */
     .lol-hud-bottom {
       position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
-      display: flex; align-items: flex-end; gap: 0; z-index: 7; max-width: 96vw;
+      display: flex; align-items: flex-end; gap: 0; z-index: 9; max-width: 96vw;
     }
     .lol-portrait-wrap {
       position: relative; width: 72px; height: 72px; margin-right: -10px; margin-bottom: 4px; z-index: 2;
       border-radius: 50%; border: 3px solid var(--gold);
       background: radial-gradient(circle, #1e3a52, #09121c);
       box-shadow: 0 0 16px rgba(0,0,0,0.85), inset 0 0 10px rgba(200,155,60,0.35);
-      display: flex; align-items: center; justify-content: center; overflow: visible;
+      display: flex; align-items: center; justify-content: center;
     }
     #hud-portrait { width: 62px; height: 62px; border-radius: 50%; object-fit: contain; }
     #hud-lvl-badge {
@@ -215,11 +259,10 @@
       border-radius: 3px; overflow: hidden; position: relative;
     }
     .bar-fill { height: 100%; transition: width 0.08s; }
-    #hp-fill { background: linear-gradient(180deg, #22c55e, #15803d); }
-    #mp-fill { background: linear-gradient(180deg, #0ea5e9, #0369a1); }
+    #hp-fill, #m-hp-fill { background: linear-gradient(180deg, #22c55e, #15803d); }
+    #mp-fill, #m-mp-fill { background: linear-gradient(180deg, #0ea5e9, #0369a1); }
     .bar-text { position: absolute; inset: 0; font-size: 10px; font-weight: 800; text-align: center; line-height: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
 
-    /* Classic LoL 6-Slot Item Box & Gold Counter on Right of Console */
     .lol-items-panel {
       display: flex; flex-direction: column; gap: 4px; padding-left: 10px;
       border-left: 1px solid rgba(200, 155, 60, 0.35);
@@ -238,69 +281,330 @@
       border: 1px solid rgba(250,204,21,0.35);
     }
 
-    /* Classic LoL Bottom-Right Framed Terrain Minimap */
-    .minimap-frame {
-      position: fixed; bottom: 8px; right: 10px; padding: 3px;
-      background: linear-gradient(135deg, #283546, #0a121c);
-      border: 2px solid var(--gold); border-radius: 8px;
-      box-shadow: 0 4px 18px rgba(0,0,0,0.85); z-index: 7;
-    }
-    #minimap-canvas { display: block; width: 164px; height: 164px; border-radius: 4px; cursor: pointer; }
-
-    /* Mobile / Foldable / Tablet Responsive Safe-Zone Layout (Zero Overlap!) */
-    @media (max-width: 960px) {
-      .hud-top { padding: 4px 12px 5px; font-size: 13px; gap: 8px; }
-      .hud-top .kda { display: none; }
-      .minimap-frame { top: 44px; bottom: auto; right: 8px; }
-      #minimap-canvas { width: 104px; height: 104px; }
-      .lol-portrait-wrap, .lol-items-panel { display: none; }
-      .lol-console { padding: 5px 8px; }
-      .skill-buttons { gap: 4px; }
-      .sk-btn { width: 42px; height: 40px; font-size: 8px; }
-      .sk-btn.smite-btn { width: 36px; height: 38px; }
+    /* ==================== MOBILE-FIRST WILD RIFT / AoV DUAL-THUMB HUD ==================== */
+    #mobile-controls {
+      display: none; position: fixed; inset: 0; pointer-events: none; z-index: 9;
     }
 
-    /* Mobile Virtual Joystick & Attack Button (Positioned strictly outside center skill console) */
-    #mobile-controls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 6; }
-    #joy-base {
-      position: fixed; bottom: 14px; left: 12px; width: 92px; height: 92px;
-      border-radius: 50%; background: rgba(9,18,28,0.48); border: 2px solid rgba(200,155,60,0.8);
+    /* When in Mobile Touch Mode: hide PC bottom-center bar, move minimap to Top-Left! */
+    body.mobile-mode .lol-hud-bottom { display: none !important; }
+    body.mobile-mode #mobile-controls { display: block !important; }
+    body.mobile-mode .minimap-frame {
+      top: calc(6px + var(--safe-t)); left: calc(8px + var(--safe-l));
+      bottom: auto; right: auto; padding: 2px;
+    }
+    body.mobile-mode #minimap-canvas { width: 108px; height: 108px; }
+    body.mobile-mode #btn-shop-quick { display: flex; }
+    body.mobile-mode #btn-shop, body.mobile-mode #btn-hero-info-pc { display: none; }
+    body.mobile-mode .hud-top .kda { display: none; }
+    body.mobile-mode #game-canvas { cursor: default; }
+
+    /* Compact Mobile Quick-Shop & Gold Pill right below Top-Left Minimap */
+    #mobile-left-bar {
+      position: fixed; top: calc(122px + var(--safe-t)); left: calc(8px + var(--safe-l));
+      display: flex; align-items: center; gap: 5px; pointer-events: auto; z-index: 10;
+    }
+    #mobile-quick-buy {
+      padding: 4px 9px; border-radius: 14px; font-size: 11px; font-weight: 800;
+      background: rgba(9, 18, 28, 0.9); border: 1.5px solid var(--gold); color: #facc15;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.65);
+    }
+    #mobile-quick-buy.ready {
+      background: linear-gradient(180deg, #166534, #052e16);
+      border-color: #4ade80; color: #dcfce7;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.5);
+    }
+
+    /* Slim Mobile Status Strip at Bottom-Center (Tap to open Skill & Item Stats Sheet!) */
+    #mobile-status-strip {
+      position: fixed; bottom: calc(8px + var(--safe-b)); left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 6px; padding: 4px 10px;
+      background: rgba(8, 16, 26, 0.86); border: 1.5px solid rgba(200,155,60,0.65); border-radius: 14px;
+      pointer-events: auto; cursor: pointer; z-index: 10;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+    }
+    #m-lvl-pill {
+      font-size: 10px; font-weight: 900; color: var(--gold-hi);
+      background: rgba(200,155,60,0.25); border: 1px solid var(--gold);
+      border-radius: 9px; padding: 1px 6px;
+    }
+    .m-bars { width: 116px; display: flex; flex-direction: column; gap: 2px; }
+    .m-bars .bar-track { height: 8px; border-radius: 4px; }
+    .m-bars .bar-text { font-size: 7px; line-height: 8px; }
+
+    /* Full Left-Half Floating Virtual Joystick Touch Zone */
+    #joy-zone {
+      position: fixed; left: 0; bottom: 0; width: 46vw; height: 58vh;
       pointer-events: auto; touch-action: none;
     }
-    #joy-knob {
-      position: absolute; left: 50%; top: 50%; width: 38px; height: 38px;
-      margin-left: -19px; margin-top: -19px; border-radius: 50%;
-      background: radial-gradient(circle, #f0e6d2, #c89b3c); border: 2px solid #09121c; pointer-events: none;
+    #joy-base {
+      position: absolute; bottom: calc(22px + var(--safe-b)); left: calc(24px + var(--safe-l));
+      width: 112px; height: 112px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(16,32,48,0.22), rgba(9,18,28,0.56));
+      border: 2px solid rgba(200, 155, 60, 0.75);
+      box-shadow: 0 0 18px rgba(0,0,0,0.45), inset 0 0 14px rgba(10,200,185,0.16);
+      pointer-events: none; transition: opacity 0.15s;
+      opacity: 0.78;
     }
-    #mobile-atk-btn {
-      position: fixed; bottom: 16px; right: 12px; width: 64px; height: 64px;
-      border-radius: 50%; background: radial-gradient(circle, #e84057, #881337);
-      border: 2.5px solid var(--gold-hi); color: #fff; font-size: 12px; font-weight: 900;
-      pointer-events: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+    #joy-base.active { opacity: 1; border-color: #f0e6d2; }
+    #joy-knob {
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+      margin-left: -22px; margin-top: -22px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff7e0, #c89b3c 65%, #785517);
+      border: 2px solid #09121c; box-shadow: 0 2px 10px rgba(0,0,0,0.65);
+      pointer-events: none;
     }
 
-    /* Shop Modal */
+    /* Right-Thumb Ergonomic Skill Arc Cluster (Wild Rift / AoV Signature!) */
+    #mobile-action-cluster {
+      position: fixed; right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b));
+      width: 254px; height: 232px; pointer-events: none;
+    }
+    .m-btn {
+      position: absolute; border-radius: 50%; pointer-events: auto; touch-action: none;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 0; color: #fff; font-weight: 900; overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.75);
+      transition: transform 0.06s, box-shadow 0.1s;
+    }
+    .m-btn:active, .m-btn.aiming { transform: scale(1.08); box-shadow: 0 0 20px rgba(56, 189, 248, 0.85); }
+
+    /* Big Bottom-Right Primary Attack Button */
+    #mobile-atk-btn {
+      right: 6px; bottom: 6px; width: 76px; height: 76px;
+      background: radial-gradient(circle at 35% 30%, #fb7185, #be123c 65%, #6b0f2a);
+      border: 3px solid #f5e2b8; font-size: 13px; line-height: 1.1;
+    }
+    #mobile-atk-btn.holding { transform: scale(0.93); filter: brightness(1.22); }
+
+    /* Target-Lock Mini Buttons (補兵 / 推塔) right beside Attack */
+    #mobile-minion-btn {
+      right: 90px; bottom: 6px; width: 42px; height: 42px;
+      background: radial-gradient(circle, #1e3a5f, #0c1b2e);
+      border: 2px solid #38bdf8; font-size: 10px; line-height: 1.05;
+    }
+    #mobile-tower-btn {
+      right: 6px; bottom: 90px; width: 42px; height: 42px;
+      background: radial-gradient(circle, #433817, #1d1607);
+      border: 2px solid #facc15; font-size: 10px; line-height: 1.05;
+    }
+
+    /* 4 Curved Arc Skill Buttons (1技 / 2技 / 3技 / 大招) */
+    .m-sk-btn {
+      width: 56px; height: 56px;
+      border: 2.5px solid #c89b3c;
+      background: linear-gradient(180deg, #1b3147, #0c1824);
+      background-size: cover, 42px 42px;
+      background-position: center, center;
+      background-repeat: no-repeat;
+      image-rendering: pixelated;
+    }
+    .m-sk-btn.ult {
+      width: 60px; height: 60px;
+      border: 2.5px solid #facc15;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.45), 0 4px 14px rgba(0,0,0,0.75);
+    }
+    .m-sk-btn .m-sname {
+      position: absolute; bottom: 3px; left: 2px; right: 2px;
+      font-size: 9px; font-weight: 800; text-align: center;
+      text-shadow: 0 1px 3px #000, 0 0 4px #000;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .m-sk-btn .m-cost, .sk-btn .sk-cost {
+      position: absolute; top: 2px; right: 3px;
+      font-size: 8px; font-weight: 900; padding: 0 3px; border-radius: 6px;
+      background: rgba(2, 18, 36, 0.85); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.55);
+      line-height: 1.25;
+    }
+    .m-sk-btn .m-cost { top: 2px; right: auto; left: 50%; transform: translateX(-50%); }
+    .m-sk-btn.no-mana, .sk-btn.no-mana { filter: saturate(0.35) brightness(0.72); border-color: #38bdf8; }
+    .m-sk-btn.no-mana .m-cost, .sk-btn.no-mana .sk-cost { background: #7f1d1d; color: #fecaca; border-color: #f87171; }
+    .m-sk-btn .m-cd {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(4, 10, 18, 0.72); color: #fde68a; font-size: 14px; font-weight: 900;
+      text-shadow: 0 1px 4px #000;
+    }
+    .m-sk-btn.on-cd .m-cd { display: flex; }
+    .m-sk-btn.on-cd { filter: grayscale(0.7); }
+
+    /* Ergonomic Arc Coordinates around bottom-right Attack button (clear circular separation!) */
+    #m-sk-1 { right: 140px; bottom: 24px; }
+    #m-sk-2 { right: 124px; bottom: 92px; }
+    #m-sk-3 { right: 72px;  bottom: 142px; }
+    #m-sk-4 { right: 2px;   bottom: 158px; }
+
+    /* Summoner Spells Row (⚡重擊 + 🏠回城) tucked beside Skill 1 */
+    .m-sum-btn {
+      width: 44px; height: 44px;
+      border: 2px solid #facc15;
+      background: radial-gradient(circle, #3b2d08, #140f04);
+      font-size: 10px; line-height: 1.05;
+    }
+    .m-sum-btn .m-cd {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(4, 10, 18, 0.75); color: #fde68a; font-size: 12px; font-weight: 900;
+    }
+    .m-sum-btn.on-cd .m-cd { display: flex; }
+    .m-sum-btn.on-cd { opacity: 0.55; }
+    #m-sk-smite  { right: 202px; bottom: 8px; }
+    #m-sk-recall { display: flex; right: 206px; bottom: 60px; border-color: #38bdf8; background: radial-gradient(circle, #0c3352, #071828); }
+
+    /* Drag-to-Aim Cancel Zone Pill (appears only while dragging a skill!) */
+    #aim-cancel-zone {
+      position: fixed; top: calc(52px + var(--safe-t)); right: calc(14px + var(--safe-r));
+      padding: 10px 16px; border-radius: 24px;
+      background: rgba(127, 29, 29, 0.88); border: 2px solid #f87171;
+      color: #fee2e2; font-size: 12px; font-weight: 900;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.75);
+      display: none; pointer-events: none; z-index: 15;
+      transition: transform 0.08s, background 0.08s;
+    }
+    #aim-cancel-zone.visible { display: block; }
+    #aim-cancel-zone.hot {
+      transform: scale(1.12); background: #dc2626; border-color: #fff;
+      box-shadow: 0 0 22px rgba(248, 113, 113, 0.9);
+    }
+
+    /* Compact Phone Portrait (< 520px width) — scale down cluster cleanly so Left Joystick, Top Bar & Right Arc NEVER overlap! */
+    @media (max-width: 520px) {
+      .hud-top { padding: 3px 9px 4px; font-size: 12px; gap: 6px; }
+      .hud-top-right .tr-bar { gap: 4px; }
+      .hud-top-right .tr-bar button { padding: 4px 7px; font-size: 11px; min-height: 28px; }
+      body.mobile-mode #minimap-canvas { width: 88px; height: 88px; }
+      #mobile-left-bar { top: calc(106px + var(--safe-t)); }
+      #mobile-status-strip { display: none; }
+      #joy-base { width: 92px; height: 92px; bottom: calc(14px + var(--safe-b)); left: calc(10px + var(--safe-l)); }
+      #joy-knob { width: 36px; height: 36px; margin-left: -18px; margin-top: -18px; }
+      #mobile-action-cluster { transform: scale(0.82); transform-origin: bottom right; right: 4px; bottom: 4px; }
+    }
+    /* Phone Landscape (short height < 440px, e.g. 844x390) — crisp compact scaling with clear gaps! */
+    @media (max-height: 440px) {
+      body.mobile-mode #minimap-canvas { width: 88px; height: 88px; }
+      #mobile-left-bar { top: calc(106px + var(--safe-t)); }
+      #joy-base { width: 96px; height: 96px; bottom: 14px; left: 16px; }
+      #mobile-action-cluster { transform: scale(0.84); transform-origin: bottom right; right: 6px; bottom: 4px; }
+    }
+
+    /* ==================== DESKTOP SKILL HOVER TOOLTIP ==================== */
+    #skill-hover-tip {
+      display: none; position: fixed; bottom: 104px; left: 50%; transform: translateX(-50%);
+      width: min(380px, 92vw); padding: 10px 12px; border-radius: 10px;
+      background: rgba(7, 15, 25, 0.97); border: 1.5px solid var(--gold);
+      box-shadow: 0 8px 28px rgba(0,0,0,0.88); z-index: 25; pointer-events: none;
+      font-size: 12px; line-height: 1.45;
+    }
+
+    /* ==================== SHARED STAT / TYPE BADGES ==================== */
+    .tag-pill {
+      display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 800;
+      margin-right: 4px; margin-bottom: 3px;
+    }
+    .tag-phys  { background: rgba(234,88,12,0.28); color: #fdba74; border: 1px solid rgba(251,146,60,0.6); }
+    .tag-magic { background: rgba(14,165,233,0.25); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.6); }
+    .tag-true  { background: rgba(234,179,8,0.25); color: #fde047; border: 1px solid rgba(250,204,21,0.6); }
+    .tag-supp  { background: rgba(34,197,94,0.24); color: #86efac; border: 1px solid rgba(74,222,128,0.6); }
+    .tag-meta  { background: rgba(148,163,184,0.16); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.4); }
+    .tag-stat  { background: rgba(200,155,60,0.18); color: #fef08a; border: 1px solid rgba(200,155,60,0.5); }
+
+    /* ==================== HERO SKILL & STATS INFO MODAL ==================== */
+    #info-modal {
+      display: none; position: fixed; inset: 0; background: rgba(4, 9, 16, 0.84);
+      z-index: 32; align-items: center; justify-content: center; padding: 10px;
+    }
+    .info-box {
+      width: min(760px, 96vw); max-height: 88vh; display: flex; flex-direction: column;
+      background: #0a1420; border: 2px solid var(--gold); border-radius: 12px; padding: 12px;
+      box-shadow: 0 0 36px rgba(0,0,0,0.92);
+    }
+    .info-scroll {
+      overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      display: flex; flex-direction: column; gap: 10px; padding-right: 2px;
+    }
+    .info-hero-header {
+      display: flex; gap: 10px; align-items: center; padding: 8px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(200,155,60,0.35); border-radius: 8px;
+    }
+    .info-hero-header img { width: 56px; height: 56px; border-radius: 8px; border: 2px solid var(--gold); image-rendering: pixelated; }
+    .info-stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 5px;
+    }
+    .info-stat-cell {
+      padding: 5px 7px; border-radius: 6px; background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(148,163,184,0.22); font-size: 11px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .info-stat-cell span { color: var(--muted); }
+    .info-stat-cell b { color: var(--gold-hi); }
+    .info-skill-card {
+      display: flex; gap: 9px; padding: 8px; border-radius: 8px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(200,155,60,0.28);
+    }
+    .info-skill-card img { width: 42px; height: 42px; border-radius: 7px; border: 1.5px solid var(--gold); image-rendering: pixelated; flex-shrink: 0; }
+    .info-skill-body { flex: 1; min-width: 0; font-size: 12px; line-height: 1.4; }
+    .info-skill-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 3px; }
+    .info-skill-head b { color: var(--gold-hi); font-size: 13px; }
+    .info-skill-nums { font-size: 11px; color: #bae6fd; margin: 2px 0; font-weight: 700; }
+    .info-skill-desc { font-size: 11px; color: #cbd5e1; }
+
+    /* ==================== OVERHAULED SHOP MODAL ==================== */
     #shop-modal {
-      display: none; position: fixed; inset: 0; background: rgba(4, 9, 16, 0.78);
-      z-index: 30; align-items: center; justify-content: center; padding: 16px;
+      display: none; position: fixed; inset: 0; background: rgba(4, 9, 16, 0.84);
+      z-index: 30; align-items: center; justify-content: center; padding: 10px;
     }
     .shop-box {
-      width: min(780px, 96vw); max-height: 82vh; display: flex; flex-direction: column;
-      background: #0a1420; border: 2px solid var(--gold); border-radius: 12px; padding: 14px;
-      box-shadow: 0 0 36px rgba(0,0,0,0.9);
+      width: min(820px, 96vw); max-height: 88vh; display: flex; flex-direction: column;
+      background: #0a1420; border: 2px solid var(--gold); border-radius: 12px; padding: 11px;
+      box-shadow: 0 0 36px rgba(0,0,0,0.92);
     }
-    .shop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    #shop-grid { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
-    .shop-item { text-align: left; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(200,155,60,0.3); }
-    .shop-item .it-name { font-weight: 700; color: var(--gold-hi); font-size: 13px; }
-    .shop-item .it-desc { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .shop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+    .shop-status-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; margin-bottom: 7px; border-radius: 8px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(200,155,60,0.3); font-size: 11px;
+    }
+    .shop-equipped-row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+    .shop-eq-chip {
+      padding: 3px 7px; border-radius: 6px; font-size: 11px; font-weight: 700;
+      background: linear-gradient(180deg, #1d354d, #0f1d2c); border: 1px solid var(--gold);
+      color: #fde68a; cursor: pointer;
+    }
+    .shop-eq-chip:hover { border-color: #f87171; color: #fecaca; }
+    .shop-tabs {
+      display: flex; gap: 5px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px;
+      touch-action: pan-x;
+    }
+    .shop-tab {
+      padding: 5px 10px; font-size: 11px; white-space: nowrap; border-radius: 16px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(200,155,60,0.35); color: #cbd5e1;
+    }
+    .shop-tab.active {
+      background: linear-gradient(180deg, #c89b3c, #8c661c); color: #09121c; border-color: #fef08a; font-weight: 900;
+    }
+    #shop-grid {
+      overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 7px;
+    }
+    .shop-item {
+      text-align: left; padding: 8px 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(200,155,60,0.32);
+    }
+    .shop-item.affordable { border-color: rgba(74, 222, 128, 0.7); background: rgba(20, 83, 45, 0.14); }
+    .shop-item-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .shop-item .it-name { font-weight: 800; color: var(--gold-hi); font-size: 13px; }
+    .shop-item .it-price { font-weight: 900; font-size: 12px; color: #facc15; white-space: nowrap; }
+    .shop-item .it-price.poor { color: #f87171; }
+    .shop-item .it-stats { display: flex; flex-wrap: wrap; gap: 2px; }
+    .shop-item .it-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .shop-item .it-cta { font-size: 10px; font-weight: 800; color: #4ade80; align-self: flex-end; }
+    .shop-item .it-cta.warn { color: #fbbf24; }
+    .shop-item .it-cta.no { color: #f87171; }
 
     /* Victory / Defeat Modal */
     #end-modal {
       display: none; position: fixed; inset: 0; background: rgba(5, 9, 16, 0.88);
-      z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center;
     }
-    #end-title { font-size: 48px; font-weight: 900; text-shadow: 0 4px 18px rgba(0,0,0,0.9); }
+    #end-title { font-size: clamp(32px, 6vw, 48px); font-weight: 900; text-shadow: 0 4px 18px rgba(0,0,0,0.9); }
   </style>
 </head>
 <body>
@@ -310,17 +614,17 @@
   <div class="lobby-header">
     <div class="title-block">
       <h1>⚔️ 《五行靈域：百將亂鬥》WuXing Rift MOBA</h1>
-      <p>Blender 3D 五行召喚峽谷 &amp; ARAM 仙境天橋 | Three.js 即時光影 | 200 位 Q 版英雄 | 1,000 技能 | 5v5 AI 對戰</p>
+      <p>Blender 3D 五行召喚峽谷 &amp; ARAM 仙境天橋 | 3D 骨架像素 | 200 位英雄 | 手機雙搖桿優先</p>
     </div>
     <div class="top-controls">
-      <button id="btn-mode-3lane" class="primary">🗺️ 標準 3 路五行峽谷</button>
-      <button id="btn-mode-aram">🌉 ARAM 天橋單中</button>
+      <button id="btn-mode-3lane" class="primary">🗺️ 3路峽谷</button>
+      <button id="btn-mode-aram">🌉 ARAM單中</button>
       <select id="sel-diff" title="AI 難度">
         <option value="EASY">新手 AI</option>
         <option value="NORMAL" selected>標準 AI</option>
         <option value="MASTER">宗師 AI</option>
       </select>
-      <button id="btn-start-match" class="start-btn">▶ 進入戰場 5v5</button>
+      <button id="btn-start-match" class="start-btn">▶ 進入戰場</button>
     </div>
   </div>
 
@@ -333,8 +637,8 @@
       </div>
 
       <div class="filter-bar">
-        <input id="search-input" type="text" placeholder="搜尋 200 位英雄名稱 / 編號（例如：田嬤嬤、白無痕、蘇青瓷、200）..." />
-        <select id="sel-faction"><option value="ALL">全 8 陣營 (200)</option></select>
+        <input id="search-input" type="text" placeholder="搜尋 200 位英雄（例：田嬤嬤、白無痕）..." />
+        <select id="sel-faction"><option value="ALL">全 8 陣營</option></select>
         <select id="sel-role">
           <option value="ALL">全部定位</option>
           <option value="TANK">坦克</option>
@@ -345,7 +649,7 @@
           <option value="SUPPORT">輔助</option>
         </select>
       </div>
-      <div id="hero-grid">正在載入 200 位英雄與美術資產...</div>
+      <div id="hero-grid">正在載入 200 位英雄...</div>
     </div>
 
     <div id="hero-detail">
@@ -367,7 +671,7 @@
   <canvas id="webgl-canvas"></canvas>
   <canvas id="game-canvas"></canvas>
 
-  <!-- LoL Top-Center Scoreboard -->
+  <!-- Slim Top-Center Scoreboard -->
   <div class="hud-top">
     <span class="blue">藍 <span id="blue-kills">0</span></span>
     <span class="clock" id="match-clock">00:00</span>
@@ -375,49 +679,47 @@
     <span class="kda" id="hud-kda">0/0/0 | CS 0 | 龍魂x0</span>
   </div>
 
-  <!-- Top-Left Compact Collapsible Ping Drawer -->
-  <div class="hud-pings">
-    <button id="btn-ping-menu">📢 訊號</button>
-    <div id="ping-drawer" class="hud-drawer">
-      <button onclick="window.gameApi.ping('ATTACK')">⚔️ 進攻 (G)</button>
-      <button onclick="window.gameApi.ping('RETREAT')">⚠️ 撤退 (V)</button>
-      <button onclick="window.gameApi.ping('MISSING')">❓ 敵人消失 (Z)</button>
-      <button onclick="window.gameApi.ping('OMW')">🏃 正在支援 (C)</button>
-      <button onclick="window.gameApi.voice('集結打龍！')">🐉 集結打龍</button>
-      <button onclick="window.gameApi.voice('小心埋伏！')">👀 小心埋伏</button>
-      <button onclick="window.gameApi.voice('快推中塔！')">🏰 快推中塔</button>
-      <button onclick="window.gameApi.voice('漂亮團戰！')">🔥 漂亮團戰</button>
-    </div>
-  </div>
-
-  <!-- Top-Right Compact Shop + Collapsible Settings Menu -->
+  <!-- Top-Right Action Bar (Ping + Info/Shop on Desktop + Settings Drawers) -->
   <div class="hud-top-right">
     <div class="tr-bar">
+      <button id="btn-hero-info-pc" title="查看技能數值與即時屬性">📖 技能</button>
+      <button id="btn-ping-menu">📢 訊號</button>
       <button id="btn-shop">🛒 商店</button>
       <button id="btn-menu-toggle">⚙️ 選單</button>
     </div>
+    <div id="ping-drawer" class="hud-drawer">
+      <button onclick="window.gameApi.ping('ATTACK')">⚔️ 進攻！</button>
+      <button onclick="window.gameApi.ping('RETREAT')">⚠️ 撤退！</button>
+      <button onclick="window.gameApi.ping('MISSING')">❓ 敵人消失！</button>
+      <button onclick="window.gameApi.ping('OMW')">🏃 正在支援！</button>
+      <button onclick="window.gameApi.voice('集結打龍！')">🐉 集結打龍</button>
+      <button onclick="window.gameApi.voice('集結開巴龍！')">👑 集結開巴龍</button>
+      <button onclick="window.gameApi.voice('快推中塔！')">🏰 快推中塔</button>
+    </div>
     <div id="menu-drawer" class="hud-drawer">
+      <button id="btn-open-info-menu">📖 技能與裝備詳情</button>
       <button id="btn-pixel-scale" title="切換 3D 骨架像素細緻度">🎨 畫質: 精細像素</button>
-      <button id="btn-toggle-ctrl">📱 切換雙搖桿/鍵鼠</button>
+      <button id="btn-toggle-ctrl">⌨️ 切換鍵鼠/手機介面</button>
       <button id="btn-exit">🏠 返回選角大廳</button>
     </div>
   </div>
 
   <div id="kill-banner"></div>
+  <div id="skill-hover-tip"></div>
 
-  <!-- Classic LoL Bottom-Center Command Console -->
+  <!-- Desktop PC Bottom-Center Command Console (Hidden automatically in Mobile Mode!) -->
   <div class="lol-hud-bottom">
-    <div class="lol-portrait-wrap">
+    <div class="lol-portrait-wrap" id="hud-portrait-btn" style="cursor:pointer;" title="點擊查看完整技能數值與屬性">
       <img id="hud-portrait" alt="portrait" />
       <div id="hud-lvl-badge">1</div>
     </div>
     <div class="lol-console">
       <div class="hud-center">
         <div class="skill-buttons">
-          <button class="sk-btn" id="sk-1"><span class="key">Q</span><span class="sname"></span></button>
-          <button class="sk-btn" id="sk-2"><span class="key">W</span><span class="sname"></span></button>
-          <button class="sk-btn" id="sk-3"><span class="key">E</span><span class="sname"></span></button>
-          <button class="sk-btn ult-btn" id="sk-4"><span class="key">R</span><span class="sname"></span></button>
+          <button class="sk-btn" id="sk-1"><span class="key">Q</span><span class="sk-cost"></span><span class="sname"></span></button>
+          <button class="sk-btn" id="sk-2"><span class="key">W</span><span class="sk-cost"></span><span class="sname"></span></button>
+          <button class="sk-btn" id="sk-3"><span class="key">E</span><span class="sk-cost"></span><span class="sname"></span></button>
+          <button class="sk-btn ult-btn" id="sk-4"><span class="key">R</span><span class="sk-cost"></span><span class="sname"></span></button>
           <button class="sk-btn smite-btn" id="sk-smite"><span class="key">F</span><span class="sname">⚡重擊</span></button>
           <button class="sk-btn smite-btn" id="sk-recall"><span class="key">B</span><span class="sname">回城</span></button>
         </div>
@@ -437,24 +739,83 @@
     </div>
   </div>
 
-  <!-- Classic LoL Bottom-Right Framed Terrain Minimap -->
+  <!-- Minimap (Top-Left in Mobile Mode, Bottom-Right in PC Mode) -->
   <div class="minimap-frame">
     <canvas id="minimap-canvas" width="176" height="176"></canvas>
   </div>
 
-  <!-- Mobile Controls -->
+  <!-- ==================== MOBILE-FIRST DUAL-THUMB MOBA CONTROLS ==================== -->
   <div id="mobile-controls">
-    <div id="joy-base"><div id="joy-knob"></div></div>
-    <button id="mobile-atk-btn">⚔️<br/>普攻</button>
+    <!-- Top-Left Quick Shop & Skill Info Pills directly below Minimap -->
+    <div id="mobile-left-bar">
+      <button id="mobile-quick-buy">🛒 500G</button>
+      <button id="mobile-info-btn" style="padding:4px 8px;border-radius:14px;font-size:11px;font-weight:800;background:rgba(9,18,28,0.9);border:1.5px solid #38bdf8;color:#bae6fd;">📖 技能</button>
+    </div>
+
+    <!-- Slim Bottom-Center Status Strip (Tap to inspect live stats/skills/items!) -->
+    <div id="mobile-status-strip" title="點擊查看技能與屬性詳情">
+      <span id="m-lvl-pill">Lv.1</span>
+      <div class="m-bars">
+        <div class="bar-track"><div class="bar-fill" id="m-hp-fill" style="width:100%"></div><div class="bar-text" id="m-hp-text"></div></div>
+        <div class="bar-track" style="height:6px;"><div class="bar-fill" id="m-mp-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <!-- Full Left-Half Floating Virtual Joystick Touch Zone -->
+    <div id="joy-zone">
+      <div id="joy-base"><div id="joy-knob"></div></div>
+    </div>
+
+    <!-- Drag-to-Aim Cancel Zone -->
+    <div id="aim-cancel-zone">❌ 拖曳至此取消</div>
+
+    <!-- Right-Thumb Ergonomic Skill Arc Cluster (Wild Rift / 傳說對決 Layout!) -->
+    <div id="mobile-action-cluster">
+      <button class="m-btn m-sk-btn" id="m-sk-1"><span class="m-cost"></span><span class="m-sname"></span><span class="m-cd"></span></button>
+      <button class="m-btn m-sk-btn" id="m-sk-2"><span class="m-cost"></span><span class="m-sname"></span><span class="m-cd"></span></button>
+      <button class="m-btn m-sk-btn" id="m-sk-3"><span class="m-cost"></span><span class="m-sname"></span><span class="m-cd"></span></button>
+      <button class="m-btn m-sk-btn ult" id="m-sk-4"><span class="m-cost"></span><span class="m-sname"></span><span class="m-cd"></span></button>
+
+      <button class="m-btn m-sum-btn" id="m-sk-smite"><span>⚡<br/>重擊</span><span class="m-cd"></span></button>
+      <button class="m-btn m-sum-btn" id="m-sk-recall"><span>🏠<br/>回城</span><span class="m-cd"></span></button>
+
+      <button class="m-btn" id="mobile-minion-btn">👾<br/>補兵</button>
+      <button class="m-btn" id="mobile-tower-btn">🏯<br/>推塔</button>
+      <button class="m-btn" id="mobile-atk-btn">⚔️<br/>普攻</button>
+    </div>
   </div>
 </div>
 
-<!-- ==================== SHOP MODAL ==================== -->
+<!-- ==================== HERO SKILL & STATS INFO MODAL ==================== -->
+<div id="info-modal">
+  <div class="info-box">
+    <div class="shop-head">
+      <b style="color:var(--gold-hi);font-size:15px;">📖 英雄技能公式、即時屬性與已裝備詳情</b>
+      <button id="btn-close-info">關閉</button>
+    </div>
+    <div class="info-scroll" id="info-body"></div>
+  </div>
+</div>
+
+<!-- ==================== OVERHAULED SHOP MODAL ==================== -->
 <div id="shop-modal">
   <div class="shop-box">
     <div class="shop-head">
-      <div><b style="color:var(--gold-hi);font-size:16px;">🛒 五行寶庫裝備商店（33 件含打野裝）</b> <span id="shop-gold" style="color:#4ade80;margin-left:8px;"></span></div>
-      <button id="btn-close-shop">關閉 (P)</button>
+      <div><b style="color:var(--gold-hi);font-size:15px;">🛒 五行寶庫裝備商店</b> <span id="shop-gold" style="color:#4ade80;margin-left:6px;font-size:13px;"></span></div>
+      <button id="btn-close-shop">關閉</button>
+    </div>
+    <div class="shop-status-bar">
+      <div id="shop-base-hint"></div>
+      <div class="shop-equipped-row" id="shop-equipped"></div>
+    </div>
+    <div class="shop-tabs" id="shop-tabs">
+      <button class="shop-tab active" data-cat="REC">⭐ 推薦出裝</button>
+      <button class="shop-tab" data-cat="ALL">全部 (33)</button>
+      <button class="shop-tab" data-cat="AD">⚔️ 物攻</button>
+      <button class="shop-tab" data-cat="AP">🔮 法強</button>
+      <button class="shop-tab" data-cat="TANK">🛡️ 防禦</button>
+      <button class="shop-tab" data-cat="UTIL">👟 鞋／輔助</button>
+      <button class="shop-tab" data-cat="JUNGLE">🐺 打野</button>
     </div>
     <div id="shop-grid"></div>
   </div>
@@ -463,7 +824,7 @@
 <!-- ==================== END MODAL ==================== -->
 <div id="end-modal">
   <div id="end-title">🏆 勝利 VICTORY！</div>
-  <div id="end-stats" style="font-size:18px;color:#e2e8f0;"></div>
+  <div id="end-stats" style="font-size:16px;color:#e2e8f0;"></div>
   <button class="start-btn" onclick="window.gameApi.returnToLobby()">返回選角大廳再來一局</button>
 </div>
 

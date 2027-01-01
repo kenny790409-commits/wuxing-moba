@@ -82,18 +82,95 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     opt.value = f.id; opt.textContent = f.cn_name; elFac.appendChild(opt);
   });
 
+  const ITEM_CAT_LABELS = {
+    START: "起始裝", BOOTS: "鞋子", AD: "物攻", AP: "法強", TANK: "防禦", SUPPORT: "輔助", JUNGLE: "打野",
+  };
+  const ITEM_STAT_META = {
+    ad: ["物攻", ""], ap: ["法強", ""], hp: ["生命", ""], mana: ["魔力", ""],
+    armor: ["物防", ""], mr: ["魔防", ""], ms: ["跑速", ""],
+    as_pct: ["攻速", "%", 100], crit: ["暴擊", "%", 100], lifesteal: ["吸血", "%", 100],
+    cdr: ["冷卻縮減", "%", 100], armor_pen: ["物穿", "%", 100], magic_pen: ["法穿", "%", 100],
+    tenacity: ["韌性", "%", 100], hp_regen: ["回血", "/s"], mana_regen: ["回魔", "/s"],
+    gold_per_10: ["跳錢", "/10s"],
+  };
+  const SKILL_PATTERN_CN = {
+    skillshot: "直線彈道", hook_pull: "鉤爪拉回", global_strike: "遠距貫穿",
+    homing: "鎖定追蹤", cone: "扇形斬擊", aoe_circle: "指定範圍", aoe_self: "自身周圍",
+    zone: "持續領域", summon_turret: "召喚法陣", dash: "方向突進", dash_target: "鎖定突襲",
+    buff_self: "自身強化", ally_support: "友軍支援", channel_beam: "多道光束", on_hit_stack: "普攻被動",
+  };
+  const EFFECT_CN = {
+    slow: "緩速", stun: "暈眩", knockup: "擊飛", knockback: "擊退", root: "定身",
+    silence: "沉默", pull: "牽引", burn: "灼燒", poison: "劇毒", bleed: "流血",
+    shield: "護盾", heal: "治療", lifesteal: "吸血", ms_buff: "加速", as_buff: "攻速提升",
+    stealth: "潛行", invuln: "無敵", armor_shred: "破甲", mr_shred: "破魔", execute: "斬殺",
+  };
+
+  function formatItemStatsHTML(stats) {
+    if (!stats) return "";
+    return Object.entries(stats).map(([k, v]) => {
+      const m = ITEM_STAT_META[k];
+      if (!m || !v) return "";
+      const val = m[2] ? Math.round(v * m[2]) : v;
+      return `<span class="tag-pill tag-stat">${m[0]} +${val}${m[1]}</span>`;
+    }).join("");
+  }
+
+  function formatSkillMetaHTML(sk, heroEntity) {
+    const dtMap = {
+      PHYS: ["物理傷害", "tag-phys"],
+      MAGIC: ["法術傷害", "tag-magic"],
+      TRUE: ["真實傷害", "tag-true"],
+      NONE: ["增益/輔助", "tag-supp"],
+    };
+    const [dtLabel, dtCls] = dtMap[sk.damage_type || "NONE"] || dtMap.NONE;
+    const pat = SKILL_PATTERN_CN[sk.pattern] || "技能";
+    const rangeTxt = sk.dash_distance > 0 ? `突進 ${sk.dash_distance}` : (sk.range > 0 ? `射程 ${sk.range}` : (sk.radius > 0 ? `半徑 ${sk.radius}` : ""));
+    const resType = heroEntity ? heroEntity.data.stats.resource_type : "MANA";
+    const resCn = resType === "ENERGY" ? "能量" : resType === "RAGE" ? "怒氣" : "魔力";
+    const effCd = sk.cooldown > 0 ? (heroEntity ? Math.max(1.0, sk.cooldown * (1 - heroEntity.cdr)) : sk.cooldown) : 0;
+
+    let dmgParts = [];
+    if (sk.damage_type !== "NONE" && (sk.base_damage > 0 || sk.ad_ratio > 0 || sk.ap_ratio > 0)) {
+      const lvl = heroEntity ? heroEntity.level : 1;
+      const baseAtLvl = Math.round((sk.base_damage || 80) * (1 + 0.055 * (lvl - 1)));
+      const adVal = heroEntity ? Math.round(heroEntity.ad * (sk.ad_ratio || 0)) : 0;
+      const apVal = heroEntity ? Math.round(heroEntity.ap * (sk.ap_ratio || 0)) : 0;
+      const total = baseAtLvl + adVal + apVal;
+      const ratios = [];
+      if (sk.ad_ratio > 0) ratios.push(`${Math.round(sk.ad_ratio * 100)}%物攻`);
+      if (sk.ap_ratio > 0) ratios.push(`${Math.round(sk.ap_ratio * 100)}%法強`);
+      const ratioStr = ratios.length ? ` + ${ratios.join(" + ")}` : "";
+      dmgParts.push(heroEntity ? `預估傷害 ${total}（基礎${baseAtLvl}${ratioStr}）` : `基礎 ${sk.base_damage || 80}${ratioStr}`);
+    }
+    if (sk.shield_amount > 0) dmgParts.push(`護盾 +${Math.round(sk.shield_amount + (heroEntity ? heroEntity.ap * 0.3 : 0))}`);
+    if (sk.heal_amount > 0) dmgParts.push(`治療 +${Math.round(sk.heal_amount + (heroEntity ? heroEntity.ap * 0.4 : 0))}`);
+    if (sk.effect && EFFECT_CN[sk.effect]) {
+      dmgParts.push(`效果：${EFFECT_CN[sk.effect]}${sk.cc_duration > 0 ? ` ${sk.cc_duration}s` : ""}`);
+    }
+
+    const pills = [
+      `<span class="tag-pill ${dtCls}">${dtLabel}</span>`,
+      `<span class="tag-pill tag-meta">${pat}${rangeTxt ? "・" + rangeTxt : ""}</span>`,
+      effCd > 0 ? `<span class="tag-pill tag-meta">CD ${effCd.toFixed(1)}s</span>` : `<span class="tag-pill tag-meta">被動常駐</span>`,
+      sk.cost > 0 ? `<span class="tag-pill tag-magic">消耗 ${sk.cost} ${resCn}</span>` : `<span class="tag-pill tag-meta">無消耗</span>`,
+    ].join("");
+    return { pills, nums: dmgParts.join(" ｜ ") };
+  }
+
   function showHeroDetails(id) {
     const h = HERO_BY_ID.get(id) || HEROES[0];
     document.getElementById("det-img").src = getHeroPortraitDataURL(h);
     document.getElementById("det-title").textContent = `#${String(h.id).padStart(3, "0")} ${h.title}・${h.cn_name}`;
-    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"} | ★ 程式像素骨架`;
+    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"} | 血 ${h.stats.hp} 攻 ${h.stats.ad} 射程 ${h.stats.attack_range}`;
     document.getElementById("det-lore").textContent = h.lore;
     const skBox = document.getElementById("det-skills");
     skBox.innerHTML = "";
     h.skills.forEach((sk) => {
+      const m = formatSkillMetaHTML(sk, null);
       const div = document.createElement("div");
       div.className = "skill-item";
-      div.innerHTML = `<b>[${sk.slot}] ${sk.name}</b>${sk.cooldown > 0 ? `<span class="cd">CD ${sk.cooldown}s</span>` : ""}<br/>${sk.description}`;
+      div.innerHTML = `<div><b>[${sk.slot}] ${sk.name}</b> ${m.pills}</div>${m.nums ? `<div style="color:#bae6fd;font-size:10px;font-weight:700;margin:2px 0;">${m.nums}</div>` : ""}<div>${sk.description}</div>`;
       skBox.appendChild(div);
     });
   }
@@ -199,7 +276,18 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   const miniCanvas = document.getElementById("minimap-canvas");
   const mctx = miniCanvas.getContext("2d");
 
-  let isMobileMode = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+  function detectMobileDefault() {
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    return coarse || ("ontouchstart" in window) || navigator.maxTouchPoints > 0 || window.innerWidth <= 1024;
+  }
+  let isMobileMode = detectMobileDefault();
+  function syncMobileModeUI() {
+    document.body.classList.toggle("mobile-mode", isMobileMode);
+    const btnCtrl = document.getElementById("btn-toggle-ctrl");
+    if (btnCtrl) btnCtrl.textContent = isMobileMode ? "⌨️ 切換鍵鼠模式" : "📱 切換手機雙搖桿";
+  }
+  syncMobileModeUI();
+
   let match = null;
   let rafId = null;
   let lastTs = 0;
@@ -207,6 +295,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   const keysDown = new Set();
   const mouse = { x: 0, y: 0 };
   let joyVec = { x: 0, y: 0 };
+  let mobileAtkMode = null; // null | "HERO" | "MINION" | "TOWER"
+  let aimPreview = null;    // { idx, dirX, dirY, range, radius, pattern, cancel, normMag }
 
   function resizeCanvas() {
     canvas.width = window.innerWidth;
@@ -232,14 +322,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         blueWps: { TOP: mid, MID: mid, BOT: mid, JUNGLE: mid },
         redWps: { TOP: [...mid].reverse(), MID: [...mid].reverse(), BOT: [...mid].reverse(), JUNGLE: [...mid].reverse() },
         towers: [
-          { team: 0, ...sc({ x: 420, y: 1012 }), nexus: true,  name: "藍方主堡水晶" },
-          { team: 0, ...sc({ x: 820, y: 840 }),  nexus: false, name: "藍方內塔上" },
-          { team: 0, ...sc({ x: 820, y: 1185 }), nexus: false, name: "藍方內塔下" },
-          { team: 0, ...sc({ x: 1320, y: 1012 }), nexus: false, name: "藍方外塔" },
-          { team: 1, ...sc({ x: 3180, y: 1012 }), nexus: true,  name: "紅方主堡水晶" },
-          { team: 1, ...sc({ x: 2780, y: 840 }),  nexus: false, name: "紅方內塔上" },
-          { team: 1, ...sc({ x: 2780, y: 1185 }), nexus: false, name: "紅方內塔下" },
-          { team: 1, ...sc({ x: 2280, y: 1012 }), nexus: false, name: "紅方外塔" },
+          { team: 0, ...sc({ x: 420, y: 1012 }), nexus: true,  tier: 4, name: "藍方主堡水晶" },
+          { team: 0, ...sc({ x: 820, y: 840 }),  nexus: false, tier: 2, name: "藍方內塔上" },
+          { team: 0, ...sc({ x: 820, y: 1185 }), nexus: false, tier: 2, name: "藍方內塔下" },
+          { team: 0, ...sc({ x: 1320, y: 1012 }), nexus: false, tier: 1, name: "藍方外塔" },
+          { team: 1, ...sc({ x: 3180, y: 1012 }), nexus: true,  tier: 4, name: "紅方主堡水晶" },
+          { team: 1, ...sc({ x: 2780, y: 840 }),  nexus: false, tier: 2, name: "紅方內塔上" },
+          { team: 1, ...sc({ x: 2780, y: 1185 }), nexus: false, tier: 2, name: "紅方內塔下" },
+          { team: 1, ...sc({ x: 2280, y: 1012 }), nexus: false, tier: 1, name: "紅方外塔" },
         ],
         camps: [],
       };
@@ -251,15 +341,16 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const top = [{ x: 399, y: 3100 }, { x: 399, y: 1512 }, { x: 450, y: 630 }, { x: 750, y: 395 }, { x: 1850, y: 395 }, { x: 3250, y: 420 }, { x: 3612, y: 588 }].map(sc);
     const mid = [{ x: 960, y: 3240 }, { x: 1659, y: 2541 }, { x: 2100, y: 2100 }, { x: 2541, y: 1659 }, { x: 3240, y: 960 }, { x: 3612, y: 588 }].map(sc);
     const bot = [{ x: 1180, y: 3843 }, { x: 2688, y: 3843 }, { x: 3560, y: 3760 }, { x: 3810, y: 3380 }, { x: 3822, y: 2150 }, { x: 3810, y: 1080 }, { x: 3612, y: 588 }].map(sc);
+    // Rebalanced LoL / Wild Rift Jungle & Epic Raid Bosses (Baron requires 3-5 late-game heroes; impossible to solo <Lv.10!)
     const rawCamps = [
-      { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1092, y: 2352, init: 6, respawn: 90, hp: 1450, ad: 58, r: 46, gold: 110, xp: 180 },
-      { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2142, y: 3108, init: 6, respawn: 90, hp: 1450, ad: 64, r: 46, gold: 110, xp: 180 },
-      { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1638, y: 3276, init: 4, respawn: 60, hp: 780,  ad: 40, r: 36, gold: 75,  xp: 120 },
-      { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3066, y: 1890, init: 6, respawn: 90, hp: 1450, ad: 58, r: 46, gold: 110, xp: 180 },
-      { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2016, y: 1050, init: 6, respawn: 90, hp: 1450, ad: 64, r: 46, gold: 110, xp: 180 },
-      { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 2562, y: 924,  init: 4, respawn: 60, hp: 780,  ad: 40, r: 36, gold: 75,  xp: 120 },
-      { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2814, y: 2940, init: 18, respawn: 130, hp: 3600, ad: 95, r: 62, gold: 250, xp: 320 },
-      { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1386, y: 1302, init: 45, respawn: 180, hp: 6200, ad: 145, r: 72, gold: 400, xp: 480 },
+      { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1092, y: 2352, init: 12,  respawn: 110, hp: 1950,  hpPerMin: 95,  ad: 78,  adPerMin: 5,  armor: 45,  mr: 40, atkRange: 230, atkCd: 1.25, leash: 540, r: 46, gold: 115, xp: 190 },
+      { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2142, y: 3108, init: 12,  respawn: 110, hp: 1950,  hpPerMin: 95,  ad: 82,  adPerMin: 5,  armor: 45,  mr: 40, atkRange: 230, atkCd: 1.25, leash: 540, r: 46, gold: 115, xp: 190 },
+      { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1638, y: 3276, init: 10,  respawn: 70,  hp: 980,   hpPerMin: 50,  ad: 52,  adPerMin: 3,  armor: 26,  mr: 24, atkRange: 190, atkCd: 1.2,  leash: 500, r: 36, gold: 80,  xp: 130 },
+      { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3066, y: 1890, init: 12,  respawn: 110, hp: 1950,  hpPerMin: 95,  ad: 78,  adPerMin: 5,  armor: 45,  mr: 40, atkRange: 230, atkCd: 1.25, leash: 540, r: 46, gold: 115, xp: 190 },
+      { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2016, y: 1050, init: 12,  respawn: 110, hp: 1950,  hpPerMin: 95,  ad: 82,  adPerMin: 5,  armor: 45,  mr: 40, atkRange: 230, atkCd: 1.25, leash: 540, r: 46, gold: 115, xp: 190 },
+      { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 2562, y: 924,  init: 10,  respawn: 70,  hp: 980,   hpPerMin: 50,  ad: 52,  adPerMin: 3,  armor: 26,  mr: 24, atkRange: 190, atkCd: 1.2,  leash: 500, r: 36, gold: 80,  xp: 130 },
+      { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2814, y: 2940, init: 90,  respawn: 150, hp: 5200,  hpPerMin: 260, ad: 135, adPerMin: 10, armor: 68,  mr: 58, atkRange: 480, atkCd: 1.25, leash: 620, r: 62, gold: 250, xp: 340, immuneCC: true },
+      { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1386, y: 1302, init: 300, respawn: 210, hp: 12000, hpPerMin: 480, ad: 215, adPerMin: 14, armor: 125, mr: 75, atkRange: 760, atkCd: 1.15, leash: 780, r: 74, gold: 450, xp: 600, immuneCC: true },
     ];
     return {
       mode, worldScale: S, w: Math.round(4200 * S), h: Math.round(4200 * S),
@@ -268,26 +359,26 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       blueWps: { TOP: top, MID: mid, BOT: bot, JUNGLE: mid },
       redWps: { TOP: [...top].reverse(), MID: [...mid].reverse(), BOT: [...bot].reverse(), JUNGLE: [...mid].reverse() },
       towers: [
-        { team: 0, ...sc({ x: 525, y: 3675 }),  nexus: true,  name: "藍方主堡水晶" },
-        { team: 0, ...sc({ x: 399, y: 1512 }),  nexus: false, name: "藍方上路外塔" },
-        { team: 0, ...sc({ x: 399, y: 2352 }),  nexus: false, name: "藍方上路內塔" },
-        { team: 0, ...sc({ x: 430, y: 3040 }),  nexus: false, name: "藍方上路高地塔" },
-        { team: 0, ...sc({ x: 1659, y: 2541 }), nexus: false, name: "藍方中路外塔" },
-        { team: 0, ...sc({ x: 1260, y: 2940 }), nexus: false, name: "藍方中路內塔" },
-        { team: 0, ...sc({ x: 960, y: 3240 }),  nexus: false, name: "藍方中路高地塔" },
-        { team: 0, ...sc({ x: 2688, y: 3843 }), nexus: false, name: "藍方下路外塔" },
-        { team: 0, ...sc({ x: 1820, y: 3843 }), nexus: false, name: "藍方下路內塔" },
-        { team: 0, ...sc({ x: 1180, y: 3810 }), nexus: false, name: "藍方下路高地塔" },
-        { team: 1, ...sc({ x: 3612, y: 588 }),  nexus: true,  name: "紅方主堡水晶" },
-        { team: 1, ...sc({ x: 1386, y: 378 }),  nexus: false, name: "紅方上路外塔" },
-        { team: 1, ...sc({ x: 2250, y: 399 }),  nexus: false, name: "紅方上路內塔" },
-        { team: 1, ...sc({ x: 2960, y: 420 }),  nexus: false, name: "紅方上路高地塔" },
-        { team: 1, ...sc({ x: 2541, y: 1659 }), nexus: false, name: "紅方中路外塔" },
-        { team: 1, ...sc({ x: 2920, y: 1280 }), nexus: false, name: "紅方中路內塔" },
-        { team: 1, ...sc({ x: 3220, y: 980 }),  nexus: false, name: "紅方中路高地塔" },
-        { team: 1, ...sc({ x: 3822, y: 2688 }), nexus: false, name: "紅方下路外塔" },
-        { team: 1, ...sc({ x: 3822, y: 1820 }), nexus: false, name: "紅方下路內塔" },
-        { team: 1, ...sc({ x: 3790, y: 1180 }), nexus: false, name: "紅方下路高地塔" },
+        { team: 0, ...sc({ x: 525, y: 3675 }),  nexus: true,  tier: 4, name: "藍方主堡水晶" },
+        { team: 0, ...sc({ x: 399, y: 1512 }),  nexus: false, tier: 1, name: "藍方上路外塔" },
+        { team: 0, ...sc({ x: 399, y: 2352 }),  nexus: false, tier: 2, name: "藍方上路內塔" },
+        { team: 0, ...sc({ x: 430, y: 3040 }),  nexus: false, tier: 3, name: "藍方上路高地塔" },
+        { team: 0, ...sc({ x: 1659, y: 2541 }), nexus: false, tier: 1, name: "藍方中路外塔" },
+        { team: 0, ...sc({ x: 1260, y: 2940 }), nexus: false, tier: 2, name: "藍方中路內塔" },
+        { team: 0, ...sc({ x: 960, y: 3240 }),  nexus: false, tier: 3, name: "藍方中路高地塔" },
+        { team: 0, ...sc({ x: 2688, y: 3843 }), nexus: false, tier: 1, name: "藍方下路外塔" },
+        { team: 0, ...sc({ x: 1820, y: 3843 }), nexus: false, tier: 2, name: "藍方下路內塔" },
+        { team: 0, ...sc({ x: 1180, y: 3810 }), nexus: false, tier: 3, name: "藍方下路高地塔" },
+        { team: 1, ...sc({ x: 3612, y: 588 }),  nexus: true,  tier: 4, name: "紅方主堡水晶" },
+        { team: 1, ...sc({ x: 1386, y: 378 }),  nexus: false, tier: 1, name: "紅方上路外塔" },
+        { team: 1, ...sc({ x: 2250, y: 399 }),  nexus: false, tier: 2, name: "紅方上路內塔" },
+        { team: 1, ...sc({ x: 2960, y: 420 }),  nexus: false, tier: 3, name: "紅方上路高地塔" },
+        { team: 1, ...sc({ x: 2541, y: 1659 }), nexus: false, tier: 1, name: "紅方中路外塔" },
+        { team: 1, ...sc({ x: 2920, y: 1280 }), nexus: false, tier: 2, name: "紅方中路內塔" },
+        { team: 1, ...sc({ x: 3220, y: 980 }),  nexus: false, tier: 3, name: "紅方中路高地塔" },
+        { team: 1, ...sc({ x: 3822, y: 2688 }), nexus: false, tier: 1, name: "紅方下路外塔" },
+        { team: 1, ...sc({ x: 3822, y: 1820 }), nexus: false, tier: 2, name: "紅方下路內塔" },
+        { team: 1, ...sc({ x: 3790, y: 1180 }), nexus: false, tier: 3, name: "紅方下路高地塔" },
       ],
       camps: rawCamps.map((c) => ({ ...c, ...sc(c) })),
     };
@@ -362,12 +453,23 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function applyStatus(u, type, dur) {
     if (!u.alive || u.kind === "TOWER" || u.kind === "NEXUS" || !type || type === "NONE") return;
+    if (u.immuneCC && ["stun", "knockup", "root", "silence", "slow"].includes(type)) return;
     u.status[type] = Math.max(u.status[type] || 0, dur || 1.6);
   }
 
   function damageUnit(u, raw, dmgType, attacker) {
     if (!u.alive || raw <= 0) return 0;
     if (u.status && u.status.invuln > 0) return 0;
+
+    // Anti-kite range shield on Epic Bosses (prevents ranged free-hitting Baron/Drake outside pit!)
+    if (u.kind === "JUNGLE" && (u.monsterKind === "BARON" || u.monsterKind === "DRAKE") && attacker && attacker.kind === "HERO") {
+      const maxHitDist = u.monsterKind === "BARON" ? 780 : 540;
+      if (dist(u, attacker) > maxHitDist) {
+        addFloatText(u.x, u.y - 20, "超出巢穴無效!", "#94a3b8");
+        return 0;
+      }
+    }
+
     let dmg = raw;
     if (dmgType === "PHYS") {
       const arm = Math.max(0, (u.armor || 0) * (u.status?.armor_shred > 0 ? 0.72 : 1) * (1 - (attacker?.armorPen || 0)));
@@ -376,6 +478,20 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       const mr = Math.max(0, (u.mr || 0) * (u.status?.mr_shred > 0 ? 0.72 : 1) * (1 - (attacker?.magicPen || 0)));
       dmg = raw * (100 / (100 + mr));
     }
+
+    // Baron's Gaze Solo Mitigation: soloing Baron deals 45% reduced damage (requires team effort!)
+    if (u.kind === "JUNGLE" && u.monsterKind === "BARON" && attacker && attacker.kind === "HERO" && dmgType !== "TRUE") {
+      const nearbyFighters = match.heroes.filter((h) => h.alive && h.team === attacker.team && dist(h, u) <= 860).length;
+      if (nearbyFighters <= 1) dmg *= 0.55;
+      else if (nearbyFighters === 2) dmg *= 0.78;
+    }
+
+    // Tower Backdoor Protection: 65% damage reduction when no enemy minions are nearby
+    if ((u.kind === "TOWER" || u.kind === "NEXUS") && attacker && attacker.kind === "HERO") {
+      const hasMinions = match.minions.some((m) => m.alive && m.team !== u.team && dist(m, u) <= 520);
+      if (!hasMinions) dmg *= 0.35;
+    }
+
     dmg = Math.max(1, dmg);
     u.hitFlash = 1;
     if (u.kind === "JUNGLE" && attacker && attacker.alive) u.aggroTarget = attacker;
@@ -447,7 +563,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       u.deaths++; u.respawnTimer = clamp((6 + u.level * 1.3) * (match.cfg.mode === "ARAM" ? 0.72 : 1), 5, 28);
       u.recalling = false; u.moveTarget = null; u.atkTarget = null;
       if (u.team === 1) match.blueKills++; else match.redKills++;
-      const kName = killer?.kind === "HERO" ? killer.data.cn_name : "防禦塔";
+      const kName = killer?.kind === "HERO" ? killer.data.cn_name : (killer?.kind === "JUNGLE" ? killer.name : "防禦塔");
       if (killer?.kind === "HERO") { killer.kills++; killer.gold += 300; gainXp(killer, 160); }
       match.heroes.forEach((h) => {
         if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) { h.assists++; h.gold += 150; gainXp(h, 90); }
@@ -514,7 +630,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const sRange = sk.range || 500, sRad = sk.radius || 140;
     const cx = h.x + dirX * Math.min(dLen, Math.max(sRange, 100));
     const cy = h.y + dirY * Math.min(dLen, Math.max(sRange, 100));
-    const raw = (sk.damage_type === "NONE") ? 0 : ((sk.base_damage || 80) * (1 + 0.08 * h.level) + h.ad * (sk.ad_ratio || 0) + h.ap * (sk.ap_ratio || 0));
+    const raw = (sk.damage_type === "NONE") ? 0 : ((sk.base_damage || 80) * (1 + 0.055 * (h.level - 1)) + h.ad * (sk.ad_ratio || 0) + h.ap * (sk.ap_ratio || 0));
     const col = sk.vfx_color || "#38bdf8", eff = sk.effect || "", ccDur = sk.cc_duration || 1.4;
 
     spawnParticles(h.x, h.y - 12, col, 8, 120);
@@ -545,7 +661,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
           if ((ux / ud) * dirX + (uy / ud) * dirY >= 0.35 || ud < 95) {
             damageUnit(u, raw, sk.damage_type, h);
             applyStatus(u, eff, ccDur);
-            if (eff === "knockback") { u.x += dirX * 100; u.y += dirY * 100; }
+            if (eff === "knockback" && !u.immuneCC) { u.x += dirX * 100; u.y += dirY * 100; }
           }
         });
         match.zones.push({ kind: "SLASH", x: h.x, y: h.y - 10, ang: Math.atan2(dirY, dirX), r: Math.max(120, sRad * 0.9), age: 0, dur: 0.28, col });
@@ -561,7 +677,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         getEnemyUnitsInRadius(h.team, h.x, h.y, sRad).forEach((u) => {
           if (raw > 0) damageUnit(u, raw, sk.damage_type, h);
           applyStatus(u, eff, ccDur);
-          if (eff === "pull") { u.x += (h.x - u.x) * 0.55; u.y += (h.y - u.y) * 0.55; }
+          if (eff === "pull" && !u.immuneCC) { u.x += (h.x - u.x) * 0.55; u.y += (h.y - u.y) * 0.55; }
         });
         if (eff === "shield") { h.shield = Math.max(h.shield, sk.shield_amount || 140); h.shieldTimer = 3.5; }
         if (eff === "heal" || eff === "lifesteal") healUnit(h, sk.heal_amount || 130);
@@ -650,10 +766,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     }
     if (!tgt) return false;
     const hasJ = h.items.some((it) => it.category === "JUNGLE");
-    const dmg = 450 + h.level * 55 + (hasJ ? 220 : 0);
-    h.smiteCd = 18; h.animState = 3; h.animTimer = 0; h.animLock = 0.35;
+    const dmg = 420 + h.level * 40 + (hasJ ? 180 : 0);
+    h.smiteCd = 28; h.animState = 3; h.animTimer = 0; h.animLock = 0.35;
     damageUnit(tgt, dmg, "TRUE", h);
-    healUnit(h, 95 + h.maxHp * 0.08);
+    healUnit(h, 85 + h.maxHp * 0.06);
     match.zones.push({ kind: "LIGHTNING", x: tgt.x, y: tgt.y, age: 0, dur: 0.35, col: "#fde047" });
     addFloatText(tgt.x, tgt.y - 24, `⚡重擊 -${Math.round(dmg)}`, "#fde047");
     if (h.isPlayer) playTone(880, 0.18, 0.08);
@@ -704,11 +820,17 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       heroes.push(createHeroEntity(i + 5, 1, redIds[i], false, { x: cfg.redSpawn.x + (i - 2) * 56, y: cfg.redSpawn.y + (i % 2) * 44 - 22 }, lanes[i]));
     }
 
-    const towers = cfg.towers.map((t) => ({
-      kind: t.nexus ? "NEXUS" : "TOWER", team: t.team, x: t.x, y: t.y, nexus: t.nexus, name: t.name,
-      r: t.nexus ? 64 : 44, maxHp: t.nexus ? 4500 : 2800, hp: t.nexus ? 4500 : 2800,
-      armor: 60, mr: 60, ad: 165, alive: true, fireCd: 0, aggroHero: null, aggroTimer: 0, target: null, hitFlash: 0,
-    }));
+    const towers = cfg.towers.map((t) => {
+      const tier = t.tier || (t.nexus ? 4 : 1);
+      const hp = t.nexus ? 6500 : (tier === 3 ? 4900 : tier === 2 ? 4400 : 3800);
+      const ad = t.nexus ? 0 : (tier === 3 ? 225 : tier === 2 ? 205 : 185);
+      return {
+        kind: t.nexus ? "NEXUS" : "TOWER", team: t.team, x: t.x, y: t.y, nexus: t.nexus, tier, name: t.name,
+        r: t.nexus ? 64 : 44, maxHp: hp, hp,
+        armor: 75, mr: 75, ad, alive: true, fireCd: 0, aggroHero: null, aggroTimer: 0, target: null,
+        heatTarget: null, heatStacks: 0, hitFlash: 0,
+      };
+    });
 
     const camps = cfg.camps.map((c) => ({ ...c, timer: c.init, active: null }));
 
@@ -731,18 +853,35 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     document.getElementById("hud-portrait").src = getHeroPortraitDataURL(match.player.data);
     for (let i = 1; i <= 4; i++) {
       const sk = match.player.data.skills[i];
-      const btn = document.getElementById(`sk-${i}`);
       const iconUrl = getSkillIconDataURL(sk, match.player.data.faction, i);
-      btn.style.backgroundImage = `linear-gradient(180deg, rgba(10,18,28,0.18), rgba(6,12,20,0.78)), url('${iconUrl}')`;
-      btn.style.backgroundSize = "cover, 44px 44px";
-      btn.style.backgroundPosition = "center, center 3px";
-      btn.style.backgroundRepeat = "no-repeat";
-      btn.querySelector(".sname").textContent = sk.name.slice(0, 4);
-      btn.title = `${sk.name} (CD ${sk.cooldown}s): ${sk.description}`;
+      const costTxt = (sk.cost > 0 && (match.player.data.stats.resource_type === "MANA" || match.player.data.stats.resource_type === "ENERGY")) ? String(sk.cost) : "";
+      const btn = document.getElementById(`sk-${i}`);
+      if (btn) {
+        btn.style.backgroundImage = `linear-gradient(180deg, rgba(10,18,28,0.18), rgba(6,12,20,0.78)), url('${iconUrl}')`;
+        btn.style.backgroundSize = "cover, 44px 44px";
+        btn.style.backgroundPosition = "center, center 3px";
+        btn.style.backgroundRepeat = "no-repeat";
+        btn.querySelector(".sname").textContent = sk.name.slice(0, 4);
+        const cEl = btn.querySelector(".sk-cost");
+        if (cEl) { cEl.textContent = costTxt; cEl.style.display = costTxt ? "block" : "none"; }
+        btn.removeAttribute("title");
+      }
+      const mBtn = document.getElementById(`m-sk-${i}`);
+      if (mBtn) {
+        mBtn.style.backgroundImage = `radial-gradient(circle, rgba(10,18,28,0.12), rgba(6,12,20,0.78)), url('${iconUrl}')`;
+        mBtn.querySelector(".m-sname").textContent = sk.name.slice(0, 3);
+        const mcEl = mBtn.querySelector(".m-cost");
+        if (mcEl) { mcEl.textContent = costTxt; mcEl.style.display = costTxt ? "block" : "none"; }
+      }
     }
+    mobileAtkMode = null;
+    aimPreview = null;
+    document.getElementById("aim-cancel-zone")?.classList.remove("visible", "hot");
     document.getElementById("ping-drawer")?.classList.remove("open");
     document.getElementById("menu-drawer")?.classList.remove("open");
-    document.getElementById("mobile-controls").style.display = isMobileMode ? "block" : "none";
+    document.getElementById("info-modal").style.display = "none";
+    document.getElementById("skill-hover-tip").style.display = "none";
+    syncMobileModeUI();
     document.getElementById("end-modal").style.display = "none";
     elLobby.style.display = "none";
     elGame.style.display = "block";
@@ -819,12 +958,23 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     }
 
     if (h.lane === "JUNGLE" && match.cfg.mode === "THREE_LANE") {
-      const jm = getNearestJungle(h.x, h.y, 1800);
-      if (jm) {
+      // Never solo-suicide into Baron or under-leveled Drake!
+      let bestJm = null, bestD = 2200;
+      match.monsters.forEach((jm) => {
+        if (!jm.alive) return;
+        if (jm.monsterKind === "BARON") {
+          const alliesNear = match.heroes.filter((a) => a.alive && a.team === h.team && dist(a, jm) < 950).length;
+          if (h.level < 13 || alliesNear < 3) return;
+        }
+        if (jm.monsterKind === "DRAKE" && h.level < 6) return;
         const d = dist(h, jm);
-        if (d < 480 && jm.hp <= 520 + h.level * 55) castSmite(h);
-        if (d < 420) { castSkill(h, 1, jm.x, jm.y); h.atkTarget = jm; }
-        else { h.atkTarget = null; h.moveTarget = { x: jm.x, y: jm.y }; }
+        if (d < bestD) { bestD = d; bestJm = jm; }
+      });
+      if (bestJm) {
+        const d = dist(h, bestJm);
+        if (d < 480 && bestJm.hp <= 420 + h.level * 40 + 180) castSmite(h);
+        if (d < 420) { castSkill(h, 1, bestJm.x, bestJm.y); h.atkTarget = bestJm; }
+        else { h.atkTarget = null; h.moveTarget = { x: bestJm.x, y: bestJm.y }; }
         return;
       }
     }
@@ -834,9 +984,38 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     h.atkTarget = null; h.moveTarget = wps[h.wpIdx];
   }
 
+  function acquireMobileAttackTarget(p, mode) {
+    const scanR = p.atkRange + 320;
+    if (mode === "TOWER") {
+      let best = null, bd = scanR + 120;
+      match.towers.forEach((t) => { if (t.alive && t.team !== p.team && dist(p, t) < bd) { bd = dist(p, t); best = t; } });
+      return best || getNearestEnemy(p.team, p.x, p.y, scanR);
+    }
+    if (mode === "MINION") {
+      let best = null, bestScore = Infinity;
+      match.minions.forEach((m) => {
+        if (m.alive && m.team !== p.team && dist(p, m) <= scanR) {
+          const sc = m.hp + dist(p, m) * 0.5;
+          if (sc < bestScore) { bestScore = sc; best = m; }
+        }
+      });
+      if (best) return best;
+      const jm = getNearestJungle(p.x, p.y, scanR);
+      return jm || getNearestEnemy(p.team, p.x, p.y, scanR);
+    }
+    // Default "HERO": prioritize lowest-HP enemy hero in range, then jungle/minion/tower
+    let bestHero = null, bestHp = Infinity;
+    match.heroes.forEach((e) => {
+      if (e.alive && e.team !== p.team && dist(p, e) <= scanR && e.hp < bestHp) { bestHp = e.hp; bestHero = e; }
+    });
+    if (bestHero) return bestHero;
+    return getNearestEnemy(p.team, p.x, p.y, scanR) || getNearestJungle(p.x, p.y, scanR);
+  }
+
   function update(dt) {
     if (!match || !match.running) return;
     match.elapsed += dt;
+    const mins = match.elapsed / 60;
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) document.getElementById("kill-banner").style.opacity = "0"; }
 
     match.goldTick += dt;
@@ -862,11 +1041,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       if (c.active && c.active.alive) return;
       c.timer -= dt;
       if (c.timer <= 0) {
-        const sf = 1 + (match.elapsed / 60) * 0.08;
+        const hp = Math.round(c.hp + (c.hpPerMin || 60) * mins);
+        const ad = Math.round(c.ad + (c.adPerMin || 4) * mins);
         const m = {
           kind: "JUNGLE", monsterKind: c.kind, name: c.name, campRef: c,
           x: c.x, y: c.y, homeX: c.x, homeY: c.y, r: c.r,
-          maxHp: c.hp * sf, hp: c.hp * sf, ad: c.ad * sf, armor: 30, mr: 30,
+          maxHp: hp, hp, ad, armor: c.armor ?? 35, mr: c.mr ?? 30,
+          atkRange: c.atkRange || 200, atkInterval: c.atkCd || 1.25, leash: c.leash || 520,
+          immuneCC: !!c.immuneCC, slamCd: 4.0,
           gold: c.gold, xp: c.xp, alive: true, atkCd: 0, aggroTarget: null, status: {}, hitFlash: 0,
         };
         c.active = m; match.monsters.push(m);
@@ -924,6 +1106,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         if (keysDown.has("ArrowLeft")) vx -= 1;
         if (keysDown.has("ArrowRight")) vx += 1;
         if (Math.hypot(joyVec.x, joyVec.y) > 0.12) { vx = joyVec.x; vy = joyVec.y; }
+        // Hold-to-Auto-Attack in Mobile Mode (works smoothly even between joystick moves!)
+        if (mobileAtkMode && (!h.atkTarget || !h.atkTarget.alive || dist(h, h.atkTarget) > h.atkRange + 340)) {
+          const t = acquireMobileAttackTarget(h, mobileAtkMode);
+          if (t) { h.atkTarget = t; h.moveTarget = null; }
+        }
       }
 
       if ((Math.abs(vx) > 0.05 || Math.abs(vy) > 0.05) && spd > 0) {
@@ -931,7 +1118,9 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         h.fx = vx / len; h.fy = vy / len;
         h.x = clamp(h.x + h.fx * spd * dt, match.cfg.minX, match.cfg.maxX);
         h.y = clamp(h.y + h.fy * spd * dt, match.cfg.minY, match.cfg.maxY);
-        h.moveTarget = null; h.atkTarget = null; moved = true;
+        h.moveTarget = null;
+        if (!mobileAtkMode) h.atkTarget = null;
+        moved = true;
       } else if (h.atkTarget) {
         if (!h.atkTarget.alive) h.atkTarget = null;
         else {
@@ -1024,15 +1213,69 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     match.monsters.forEach((jm) => {
       if (jm.hitFlash > 0) jm.hitFlash = Math.max(0, jm.hitFlash - dt * 4);
       if (jm.atkCd > 0) jm.atkCd -= dt;
-      if (jm.aggroTarget && (!jm.aggroTarget.alive || Math.hypot(jm.x - jm.homeX, jm.y - jm.homeY) > 400)) jm.aggroTarget = null;
+      if (jm.slamCd > 0) jm.slamCd -= dt;
+      const leashR = jm.leash || 520;
+      if (jm.aggroTarget && (!jm.aggroTarget.alive || Math.hypot(jm.x - jm.homeX, jm.y - jm.homeY) > leashR || dist(jm, jm.aggroTarget) > leashR + 180)) {
+        jm.aggroTarget = null;
+      }
       if (jm.aggroTarget) {
-        const d = dist(jm, jm.aggroTarget);
-        if (d <= 185 + jm.r) { if (jm.atkCd <= 0) { jm.atkCd = 1.3; damageUnit(jm.aggroTarget, jm.ad, "PHYS", jm); } }
-        else if (jm.monsterKind !== "BARON") { jm.x += ((jm.aggroTarget.x - jm.x) / d) * 220 * dt; jm.y += ((jm.aggroTarget.y - jm.y) / d) * 220 * dt; }
+        const tgt = jm.aggroTarget;
+        const d = dist(jm, tgt);
+        const effRange = (jm.atkRange || 200) + jm.r;
+
+        if (jm.monsterKind === "BARON") {
+          // Baron Nashor / 鴻蒙聖獸: Ranged Void Spit + Corrosive Shred + %MaxHP + Periodic Void Slam AoE!
+          const nearbyCount = match.heroes.filter((h) => h.alive && h.team === tgt.team && dist(h, jm) <= 860).length;
+          if (d <= effRange) {
+            if (jm.atkCd <= 0) {
+              jm.atkCd = nearbyCount <= 1 ? (jm.atkInterval * 0.8) : jm.atkInterval;
+              const bonusHpDmg = (tgt.maxHp || 1000) * 0.045;
+              match.projectiles.push({
+                caster: jm, team: 2, x: jm.x, y: jm.y - 38, target: tgt, speed: 940,
+                r: 18, raw: jm.ad + bonusHpDmg, dmgType: "MAGIC", eff: "armor_shred", ccDur: 5.0,
+                col: "#c084fc", isBaronSpit: true, trail: [],
+              });
+              applyStatus(tgt, "mr_shred", 5.0);
+            }
+            if (jm.slamCd <= 0) {
+              jm.slamCd = 5.2;
+              match.zones.push({
+                kind: "BLAST", caster: jm, team: 2, x: tgt.x, y: tgt.y, r: 175, age: 0,
+                dur: 0.65, raw: 240 + 14 * mins, dmgType: "MAGIC", eff: "knockup", ccDur: 0.8,
+                heal: 0, col: "#a855f7", done: false,
+              });
+            }
+          } else {
+            jm.aggroTarget = null;
+          }
+        } else if (jm.monsterKind === "DRAKE") {
+          // Elemental Drake: Ranged Elemental Breath + Splash Cleave (cannot be kited for free!)
+          if (d <= effRange) {
+            if (jm.atkCd <= 0) {
+              jm.atkCd = jm.atkInterval;
+              const bonusHpDmg = (tgt.maxHp || 1000) * 0.03;
+              match.projectiles.push({
+                caster: jm, team: 2, x: jm.x, y: jm.y - 26, target: tgt, speed: 860,
+                r: 15, raw: jm.ad + bonusHpDmg, dmgType: "MAGIC", eff: "burn", ccDur: 2.5,
+                col: "#34d399", splashR: 170, trail: [],
+              });
+            }
+          } else if (Math.hypot(jm.x - jm.homeX, jm.y - jm.homeY) < leashR * 0.7) {
+            jm.x += ((tgt.x - jm.x) / d) * 230 * dt; jm.y += ((tgt.y - jm.y) / d) * 230 * dt;
+          } else {
+            jm.aggroTarget = null;
+          }
+        } else {
+          if (d <= effRange) {
+            if (jm.atkCd <= 0) { jm.atkCd = jm.atkInterval; damageUnit(tgt, jm.ad, "PHYS", jm); }
+          } else {
+            jm.x += ((tgt.x - jm.x) / d) * 235 * dt; jm.y += ((tgt.y - jm.y) / d) * 235 * dt;
+          }
+        }
       } else {
         const dh = Math.hypot(jm.homeX - jm.x, jm.homeY - jm.y);
-        if (dh > 8) { jm.x += ((jm.homeX - jm.x) / dh) * 220 * dt; jm.y += ((jm.homeY - jm.y) / dh) * 220 * dt; }
-        else jm.hp = Math.min(jm.maxHp, jm.hp + jm.maxHp * 0.08 * dt);
+        if (dh > 8) { jm.x += ((jm.homeX - jm.x) / dh) * 260 * dt; jm.y += ((jm.homeY - jm.y) / dh) * 260 * dt; }
+        else jm.hp = Math.min(jm.maxHp, jm.hp + jm.maxHp * 0.12 * dt);
       }
     });
 
@@ -1049,10 +1292,18 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         }
       }
       if (t.target && t.fireCd <= 0) {
-        t.fireCd = 1.15;
+        t.fireCd = 1.12;
+        let shotDmg = t.ad;
+        if (t.target.kind === "HERO") {
+          if (t.heatTarget === t.target) t.heatStacks = Math.min(4, t.heatStacks + 1);
+          else { t.heatTarget = t.target; t.heatStacks = 0; }
+          shotDmg = t.ad * (1 + t.heatStacks * 0.35);
+        } else {
+          t.heatTarget = null; t.heatStacks = 0;
+        }
         match.projectiles.push({
           caster: t, team: t.team, x: t.x, y: t.y - 86, target: t.target, speed: 920,
-          r: 15, raw: t.ad, dmgType: "PHYS", col: t.team === 0 ? "#38bdf8" : "#fb923c", trail: [],
+          r: 15, raw: shotDmg, dmgType: "PHYS", col: t.team === 0 ? "#38bdf8" : "#fb923c", trail: [],
         });
       }
     });
@@ -1067,6 +1318,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
           const dealt = damageUnit(p.target, p.raw, p.dmgType, p.caster);
           if (p.eff) applyStatus(p.target, p.eff, p.ccDur || 1.6);
           if (p.isAA && p.caster?.lifesteal > 0) healUnit(p.caster, dealt * p.caster.lifesteal);
+          if (p.splashR > 0) {
+            match.heroes.forEach((h) => {
+              if (h.alive && h !== p.target && dist(h, p.target) <= p.splashR) damageUnit(h, p.raw * 0.55, p.dmgType, p.caster);
+            });
+          }
           return false;
         }
         p.x += ((p.target.x - p.x) / d) * p.speed * dt; p.y += ((p.target.y - p.y) / d) * p.speed * dt;
@@ -1191,6 +1447,47 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function render3DHudOverlay() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 0. Mobile Drag-to-Aim Live 3D-Projected Reticle (Wild Rift / AoV style!)
+    if (aimPreview && match.player.alive) {
+      const p = match.player;
+      const col = aimPreview.cancel ? "#f87171" : "#38bdf8";
+      const fillCol = aimPreview.cancel ? "rgba(248,113,113,0.22)" : "rgba(56,189,248,0.20)";
+      const distLen = Math.max(120, aimPreview.range * Math.max(0.35, aimPreview.normMag || 0.75));
+      const tx = p.x + aimPreview.dirX * distLen;
+      const ty = p.y + aimPreview.dirY * distLen;
+      const sp0 = renderer3d.worldToScreen(p.x, p.y, 0.2);
+      const sp1 = renderer3d.worldToScreen(tx, ty, 0.2);
+      if (sp0 && sp1) {
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(sp0.x, sp0.y);
+        ctx.lineTo(sp1.x, sp1.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Impact AoE / Reticle Ellipse at target point
+        const radPx = clamp((aimPreview.radius || 120) * 0.26, 22, 68);
+        ctx.beginPath();
+        ctx.ellipse(sp1.x, sp1.y, radPx, radPx * 0.56, 0, 0, Math.PI * 2);
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        // Aim direction arrowhead
+        const ang = Math.atan2(sp1.y - sp0.y, sp1.x - sp0.x);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(sp1.x, sp1.y);
+        ctx.lineTo(sp1.x - Math.cos(ang - 0.45) * 14, sp1.y - Math.sin(ang - 0.45) * 14);
+        ctx.lineTo(sp1.x - Math.cos(ang + 0.45) * 14, sp1.y - Math.sin(ang + 0.45) * 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     // 1. 3D-Projected Tower & Nexus HP Bars
     match.towers.forEach((t) => {
@@ -1535,13 +1832,35 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     document.getElementById("hud-kda").textContent = `${p.kills}/${p.deaths}/${p.assists} | CS ${p.cs} | 龍魂x${p.drakeStacks}`;
     document.getElementById("hud-lvl-badge").textContent = p.level;
 
-    document.getElementById("hp-fill").style.width = `${(p.hp / p.maxHp) * 100}%`;
-    document.getElementById("hp-text").textContent = p.alive ? `${Math.round(p.hp)} / ${Math.round(p.maxHp)}` : `復活倒數 ${p.respawnTimer.toFixed(1)}s`;
-    document.getElementById("mp-fill").style.width = p.resMax > 0 ? `${(p.res / p.resMax) * 100}%` : "100%";
+    const hpPct = `${(p.hp / p.maxHp) * 100}%`;
+    const hpLbl = p.alive ? `${Math.round(p.hp)} / ${Math.round(p.maxHp)}` : `復活倒數 ${p.respawnTimer.toFixed(1)}s`;
+    const mpPct = p.resMax > 0 ? `${(p.res / p.resMax) * 100}%` : "100%";
+
+    document.getElementById("hp-fill").style.width = hpPct;
+    document.getElementById("hp-text").textContent = hpLbl;
+    document.getElementById("mp-fill").style.width = mpPct;
     document.getElementById("mp-text").textContent = p.resMax > 0 ? `${Math.round(p.res)} / ${Math.round(p.resMax)}` : "無消耗";
     document.getElementById("hud-gold-pill").textContent = `💰 ${Math.round(p.gold)}`;
 
-    // 6-slot Item icons
+    // Mobile Slim Status Strip + Quick-Shop Gold Pill
+    const mLvl = document.getElementById("m-lvl-pill");
+    if (mLvl) mLvl.textContent = `Lv.${p.level}`;
+    const mHpF = document.getElementById("m-hp-fill");
+    if (mHpF) mHpF.style.width = hpPct;
+    const mHpT = document.getElementById("m-hp-text");
+    if (mHpT) mHpT.textContent = p.alive ? `${Math.round(p.hp)}/${Math.round(p.maxHp)}` : `復活 ${p.respawnTimer.toFixed(0)}s`;
+    const mMpF = document.getElementById("m-mp-fill");
+    if (mMpF) mMpF.style.width = mpPct;
+    const mQuickBuy = document.getElementById("mobile-quick-buy");
+    if (mQuickBuy) {
+      const shopR = 420 * (match.cfg.worldScale || 1);
+      const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
+      const canBuy = atBase && p.items.length < 6 && ITEMS.some((it) => it.cost <= p.gold);
+      mQuickBuy.classList.toggle("ready", canBuy);
+      mQuickBuy.textContent = canBuy ? `🛒 可買! ${Math.round(p.gold)}G` : `🛒 ${Math.round(p.gold)}G`;
+    }
+
+    // 6-slot Item icons (PC Console)
     const slots = document.getElementById("hud-items-grid").children;
     for (let i = 0; i < 6; i++) {
       if (p.items[i]) {
@@ -1554,16 +1873,39 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       }
     }
 
+    const needsRes = p.data.stats.resource_type === "MANA" || p.data.stats.resource_type === "ENERGY";
     for (let i = 1; i <= 4; i++) {
-      const btn = document.getElementById(`sk-${i}`);
       const cd = p.cds[i];
-      if (i === 4 && p.level < 6) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = "Lv.6"; }
-      else if (cd > 0) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = `${cd.toFixed(1)}s`; }
-      else { btn.classList.remove("on-cd"); btn.querySelector(".sname").textContent = p.data.skills[i].name.slice(0, 4); }
+      const sk = p.data.skills[i];
+      const lockedUlt = (i === 4 && p.level < 6);
+      const lowMana = needsRes && (sk.cost || 0) > p.res;
+      const btn = document.getElementById(`sk-${i}`);
+      if (btn) {
+        btn.classList.toggle("no-mana", !lockedUlt && cd <= 0 && lowMana);
+        if (lockedUlt) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = "Lv.6"; }
+        else if (cd > 0) { btn.classList.add("on-cd"); btn.querySelector(".sname").textContent = `${cd.toFixed(1)}s`; }
+        else { btn.classList.remove("on-cd"); btn.querySelector(".sname").textContent = sk.name.slice(0, 4); }
+      }
+      const mBtn = document.getElementById(`m-sk-${i}`);
+      if (mBtn) {
+        mBtn.classList.toggle("no-mana", !lockedUlt && cd <= 0 && lowMana);
+        const cdEl = mBtn.querySelector(".m-cd");
+        if (lockedUlt) { mBtn.classList.add("on-cd"); cdEl.textContent = "Lv.6"; }
+        else if (cd > 0) { mBtn.classList.add("on-cd"); cdEl.textContent = cd >= 10 ? Math.ceil(cd) : cd.toFixed(1); }
+        else { mBtn.classList.remove("on-cd"); cdEl.textContent = ""; }
+      }
     }
     const smBtn = document.getElementById("sk-smite");
-    if (p.smiteCd > 0) { smBtn.classList.add("on-cd"); smBtn.querySelector(".sname").textContent = `${p.smiteCd.toFixed(1)}s`; }
-    else { smBtn.classList.remove("on-cd"); smBtn.querySelector(".sname").textContent = "⚡重擊"; }
+    if (smBtn) {
+      if (p.smiteCd > 0) { smBtn.classList.add("on-cd"); smBtn.querySelector(".sname").textContent = `${p.smiteCd.toFixed(1)}s`; }
+      else { smBtn.classList.remove("on-cd"); smBtn.querySelector(".sname").textContent = "⚡重擊"; }
+    }
+    const mSmBtn = document.getElementById("m-sk-smite");
+    if (mSmBtn) {
+      const cdEl = mSmBtn.querySelector(".m-cd");
+      if (p.smiteCd > 0) { mSmBtn.classList.add("on-cd"); cdEl.textContent = Math.ceil(p.smiteCd); }
+      else { mSmBtn.classList.remove("on-cd"); cdEl.textContent = ""; }
+    }
   }
 
   function loop(ts) {
@@ -1574,21 +1916,181 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     rafId = requestAnimationFrame(loop);
   }
 
-  // ==================== INPUTS ====================
+  // ==================== HERO SKILL / STATS / EQUIP INFO MODAL ====================
+  function renderHeroInfoModal() {
+    if (!match) return;
+    const p = match.player;
+    const d = p.data;
+    const buffs = [];
+    if (p.blueBuff > 0) buffs.push(`<span class="tag-pill tag-magic">🐯 藍Buff ${Math.ceil(p.blueBuff)}s</span>`);
+    if (p.redBuff > 0) buffs.push(`<span class="tag-pill tag-phys">🔥 紅Buff ${Math.ceil(p.redBuff)}s</span>`);
+    if (p.baronBuff > 0) buffs.push(`<span class="tag-pill tag-true">👑 巴龍強化 ${Math.ceil(p.baronBuff)}s</span>`);
+    if (p.drakeStacks > 0) buffs.push(`<span class="tag-pill tag-supp">🐉 龍魂 x${p.drakeStacks}</span>`);
+
+    const skillsHTML = d.skills.map((sk, idx) => {
+      const iconUrl = getSkillIconDataURL(sk, d.faction, idx);
+      const m = formatSkillMetaHTML(sk, p);
+      const slotLbl = idx === 0 ? "被動 P" : (idx === 4 ? "大招 R（Lv.6解鎖）" : `${idx}技 (${sk.slot})`);
+      return `
+        <div class="info-skill-card">
+          <img src="${iconUrl}" alt="${sk.name}" />
+          <div class="info-skill-body">
+            <div class="info-skill-head"><b>[${slotLbl}] ${sk.name}</b> ${m.pills}</div>
+            ${m.nums ? `<div class="info-skill-nums">${m.nums}</div>` : ""}
+            <div class="info-skill-desc">${sk.description}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const itemsHTML = p.items.length
+      ? p.items.map((it) => `
+          <div class="info-skill-card" style="padding:6px 8px;">
+            <div class="info-skill-body">
+              <div class="info-skill-head"><b>[${ITEM_CAT_LABELS[it.category] || it.category}] ${it.cn_name}</b> <span class="tag-pill tag-meta">${it.cost}G</span></div>
+              <div style="margin:2px 0;">${formatItemStatsHTML(it.stats)}</div>
+              <div class="info-skill-desc">${it.desc}</div>
+            </div>
+          </div>
+        `).join("")
+      : `<div style="font-size:12px;color:var(--muted);padding:6px 2px;">尚未購買裝備（點左上或商店開啟五行寶庫查看推薦出裝）。</div>`;
+
+    document.getElementById("info-body").innerHTML = `
+      <div class="info-hero-header">
+        <img src="${getHeroPortraitDataURL(d)}" alt="${d.cn_name}" />
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:15px;font-weight:900;color:var(--gold-hi);">Lv.${p.level} ${d.title}・${d.cn_name}</div>
+          <div style="font-size:11px;color:var(--blue);margin-top:2px;">${d.faction_cn} ｜ ${d.role_cn} ｜ ${d.range_type === "MELEE" ? "近戰" : "遠程"}（普攻射程 ${p.atkRange}）</div>
+          ${buffs.length ? `<div style="margin-top:4px;">${buffs.join("")}</div>` : ""}
+        </div>
+      </div>
+
+      <div class="info-stats-grid">
+        <div class="info-stat-cell"><span>生命 HP</span><b>${Math.round(p.hp)}/${Math.round(p.maxHp)}</b></div>
+        <div class="info-stat-cell"><span>物攻 AD</span><b>${Math.round(p.ad)}</b></div>
+        <div class="info-stat-cell"><span>法強 AP</span><b>${Math.round(p.ap)}</b></div>
+        <div class="info-stat-cell"><span>物防 Armor</span><b>${Math.round(p.armor)}</b></div>
+        <div class="info-stat-cell"><span>魔防 MR</span><b>${Math.round(p.mr)}</b></div>
+        <div class="info-stat-cell"><span>攻速 AS</span><b>${p.atkSpeed.toFixed(2)}/s</b></div>
+        <div class="info-stat-cell"><span>暴擊 Crit</span><b>${Math.round(p.crit * 100)}%</b></div>
+        <div class="info-stat-cell"><span>吸血 LS</span><b>${Math.round(p.lifesteal * 100)}%</b></div>
+        <div class="info-stat-cell"><span>冷卻縮減</span><b>${Math.round(p.cdr * 100)}%</b></div>
+        <div class="info-stat-cell"><span>跑速 MS</span><b>${Math.round(p.ms)}</b></div>
+      </div>
+
+      <div style="font-size:13px;font-weight:900;color:var(--gold-hi);margin-top:2px;">⚔️ 技能數值與傷害公式（依目前等級與裝備即時換算）</div>
+      ${skillsHTML}
+
+      <div style="font-size:13px;font-weight:900;color:var(--gold-hi);margin-top:2px;">🎒 目前已裝備道具（${p.items.length}/6）</div>
+      ${itemsHTML}
+    `;
+  }
+
+  function openHeroInfoModal() {
+    if (!match) return;
+    menuDrawer.classList.remove("open");
+    pingDrawer.classList.remove("open");
+    document.getElementById("shop-modal").style.display = "none";
+    document.getElementById("info-modal").style.display = "flex";
+    renderHeroInfoModal();
+  }
+
+  // ==================== OVERHAULED SHOP MODAL ====================
+  let shopCategory = "REC";
+
+  function sellItem(h, slotIdx) {
+    if (slotIdx < 0 || slotIdx >= h.items.length) return;
+    const shopR = 420 * (match.cfg.worldScale || 1);
+    const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR;
+    if (!atBase) {
+      showBanner("🛒 需回城到基地溫泉附近才可出售裝備！");
+      return;
+    }
+    const [removed] = h.items.splice(slotIdx, 1);
+    const refund = Math.round(removed.cost * 0.7);
+    h.gold += refund;
+    recalcHeroStats(h, false);
+    addFloatText(h.x, h.y, `出售 +${refund}G`, "#facc15");
+    playTone(520, 0.1, 0.05);
+    renderShop();
+  }
+
+  function getRecommendedCategories(role) {
+    if (role === "MAGE") return ["START", "BOOTS", "AP", "JUNGLE"];
+    if (role === "TANK") return ["START", "BOOTS", "TANK", "JUNGLE"];
+    if (role === "SUPPORT") return ["START", "BOOTS", "SUPPORT", "TANK", "AP"];
+    return ["START", "BOOTS", "AD", "JUNGLE", "TANK"];
+  }
+
   function renderShop() {
     if (!match) return;
-    document.getElementById("shop-gold").textContent = `目前金幣：${Math.round(match.player.gold)}G（已裝備 ${match.player.items.length}/6）`;
+    const p = match.player;
+    const shopR = 420 * (match.cfg.worldScale || 1);
+    const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
+    document.getElementById("shop-gold").textContent = `💰 ${Math.round(p.gold)}G（已裝備 ${p.items.length}/6）`;
+    document.getElementById("shop-base-hint").innerHTML = atBase
+      ? `<span style="color:#4ade80;font-weight:800;">🟢 位於基地溫泉，可直接買賣裝備</span>`
+      : `<span style="color:#fbbf24;font-weight:800;">🟠 位於戰場上：請按「回城」或復活期間購買</span>`;
+
+    const eqEl = document.getElementById("shop-equipped");
+    if (p.items.length) {
+      eqEl.innerHTML = `<span style="color:var(--muted);font-size:10px;">已裝備(點可7折售)：</span>`;
+      p.items.forEach((it, idx) => {
+        const chip = document.createElement("button");
+        chip.className = "shop-eq-chip";
+        chip.textContent = `${it.cn_name} ×`;
+        chip.title = `點擊以 ${Math.round(it.cost * 0.7)}G 出售`;
+        chip.onclick = () => sellItem(p, idx);
+        eqEl.appendChild(chip);
+      });
+    } else {
+      eqEl.innerHTML = `<span style="color:var(--muted);font-size:10px;">尚未裝備道具（0/6）</span>`;
+    }
+
+    const recCats = getRecommendedCategories(p.data.role);
+    const filtered = ITEMS.filter((it) => {
+      if (shopCategory === "ALL") return true;
+      if (shopCategory === "REC") return recCats.includes(it.category);
+      if (shopCategory === "UTIL") return it.category === "BOOTS" || it.category === "SUPPORT" || it.category === "START";
+      return it.category === shopCategory;
+    });
+
     const grid = document.getElementById("shop-grid");
     grid.innerHTML = "";
-    ITEMS.forEach((it) => {
+    filtered.forEach((it) => {
+      const hasGold = p.gold >= it.cost;
+      const canBuyNow = atBase && hasGold && p.items.length < 6;
       const b = document.createElement("button");
-      b.className = "shop-item";
-      b.innerHTML = `<div class="it-name">[${it.category}] ${it.cn_name} — ${it.cost}G</div><div class="it-desc">${it.desc}</div>`;
-      b.style.opacity = match.player.gold >= it.cost ? "1" : "0.5";
-      b.onclick = () => buyItem(match.player, it.id);
+      b.className = "shop-item" + (canBuyNow ? " affordable" : "");
+      const ctaHtml = p.items.length >= 6
+        ? `<span class="it-cta no">裝備欄已滿 (6/6)</span>`
+        : !hasGold
+          ? `<span class="it-cta no">差 ${Math.ceil(it.cost - p.gold)}G</span>`
+          : !atBase
+            ? `<span class="it-cta warn">需回溫泉購買</span>`
+            : `<span class="it-cta">✓ 點擊立即購買</span>`;
+      b.innerHTML = `
+        <div class="shop-item-top">
+          <div class="it-name"><span class="tag-pill tag-meta">${ITEM_CAT_LABELS[it.category] || it.category}</span>${it.cn_name}</div>
+          <div class="it-price ${hasGold ? "" : "poor"}">${it.cost}G</div>
+        </div>
+        <div class="it-stats">${formatItemStatsHTML(it.stats)}</div>
+        <div class="it-desc">${it.desc}</div>
+        ${ctaHtml}
+      `;
+      b.style.opacity = hasGold ? "1" : "0.62";
+      b.onclick = () => buyItem(p, it.id);
       grid.appendChild(b);
     });
   }
+
+  document.querySelectorAll("#shop-tabs .shop-tab").forEach((tab) => {
+    tab.onclick = () => {
+      shopCategory = tab.dataset.cat;
+      document.querySelectorAll("#shop-tabs .shop-tab").forEach((t) => t.classList.toggle("active", t === tab));
+      renderShop();
+    };
+  });
 
   function screenPosToGameplay(clientX, clientY) {
     if (renderer3d && renderer3d.ready && !renderer3d.failed) {
@@ -1606,10 +2108,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   }, { passive: false });
   canvas.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
   canvas.addEventListener("mousedown", (e) => {
-    if (!match || !match.player.alive) return;
+    if (!match || !match.player.alive || isMobileMode) return;
     const wp = screenPosToGameplay(e.clientX, e.clientY);
     const wx = wp.x, wy = wp.y;
-    if (e.button === 2 || (!isMobileMode && e.button === 0)) {
+    if (e.button === 2 || e.button === 0) {
       let tgt = getNearestEnemy(match.player.team, wx, wy, 92) || getNearestJungle(wx, wy, 92);
       if (tgt) { match.player.atkTarget = tgt; match.player.moveTarget = null; }
       else {
@@ -1623,8 +2125,18 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   function smartAimPos() {
     const p = match.player;
     if (!isMobileMode && (mouse.x !== 0 || mouse.y !== 0)) return screenPosToGameplay(mouse.x, mouse.y);
+    // Prioritize enemy hero in skill range, then nearest enemy/jungle, else facing direction
+    let bestHero = null, bd = 680;
+    match.heroes.forEach((e) => { if (e.alive && e.team !== p.team && dist(p, e) < bd) { bd = dist(p, e); bestHero = e; } });
+    if (bestHero) return { x: bestHero.x, y: bestHero.y };
     const tgt = getNearestEnemy(p.team, p.x, p.y, 620) || getNearestJungle(p.x, p.y, 520);
     return tgt ? { x: tgt.x, y: tgt.y } : { x: p.x + p.fx * 320, y: p.y + p.fy * 320 };
+  }
+
+  function triggerRecall() {
+    if (!match || !match.player.alive) return;
+    if (match.cfg.mode === "ARAM") addFloatText(match.player.x, match.player.y, "ARAM禁止回城!", "#f87171");
+    else { match.player.recalling = true; match.player.recallTimer = 4; match.player.moveTarget = null; match.player.atkTarget = null; }
   }
 
   window.addEventListener("keydown", (e) => {
@@ -1636,13 +2148,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     else if (e.code === "KeyE") castSkill(p, 3, aim.x, aim.y);
     else if (e.code === "KeyR") castSkill(p, 4, aim.x, aim.y);
     else if (e.code === "KeyF") castSmite(p);
-    else if (e.code === "KeyB") {
-      if (match.cfg.mode === "ARAM") addFloatText(p.x, p.y, "ARAM禁止回城!", "#f87171");
-      else { p.recalling = true; p.recallTimer = 4; p.moveTarget = null; p.atkTarget = null; }
-    } else if (e.code === "KeyP") {
+    else if (e.code === "KeyB") triggerRecall();
+    else if (e.code === "KeyP") {
       const m = document.getElementById("shop-modal");
       m.style.display = m.style.display === "flex" ? "none" : "flex";
-      renderShop();
+      if (m.style.display === "flex") renderShop();
     } else if (e.code === "KeyG") window.gameApi.ping("ATTACK", aim.x, aim.y);
     else if (e.code === "KeyV") window.gameApi.ping("RETREAT", aim.x, aim.y);
     else if (e.code === "KeyZ") window.gameApi.ping("MISSING", aim.x, aim.y);
@@ -1651,13 +2161,33 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   });
   window.addEventListener("keyup", (e) => keysDown.delete(e.code));
 
-  for (let i = 1; i <= 4; i++) document.getElementById(`sk-${i}`).onclick = () => { if (match) { const a = smartAimPos(); castSkill(match.player, i, a.x, a.y); } };
+  // Desktop PC Console Click Handlers & Rich Hover Tooltips
+  const hoverTip = document.getElementById("skill-hover-tip");
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById(`sk-${i}`);
+    el.onclick = () => { if (match) { const a = smartAimPos(); castSkill(match.player, i, a.x, a.y); } };
+    el.addEventListener("mouseenter", () => {
+      if (!match || isMobileMode) return;
+      const sk = match.player.data.skills[i];
+      const m = formatSkillMetaHTML(sk, match.player);
+      hoverTip.innerHTML = `<div style="margin-bottom:4px;"><b style="color:var(--gold-hi);font-size:13px;">[${sk.slot}] ${sk.name}</b> ${m.pills}</div>${m.nums ? `<div class="info-skill-nums">${m.nums}</div>` : ""}<div class="info-skill-desc">${sk.description}</div>`;
+      hoverTip.style.display = "block";
+    });
+    el.addEventListener("mouseleave", () => { hoverTip.style.display = "none"; });
+  }
   document.getElementById("sk-smite").onclick = () => match && castSmite(match.player);
-  document.getElementById("sk-recall").onclick = () => {
-    if (!match) return;
-    if (match.cfg.mode === "ARAM") addFloatText(match.player.x, match.player.y, "ARAM禁止回城!", "#f87171");
-    else { match.player.recalling = true; match.player.recallTimer = 4; match.player.moveTarget = null; }
-  };
+  document.getElementById("sk-smite").addEventListener("mouseenter", () => {
+    if (!match || isMobileMode) return;
+    const p = match.player;
+    const hasJ = p.items.some((it) => it.category === "JUNGLE");
+    const dmg = 420 + p.level * 40 + (hasJ ? 180 : 0);
+    hoverTip.innerHTML = `<div><b style="color:#fde047;">[F] ⚡ 召喚師重擊</b> <span class="tag-pill tag-true">真實傷害</span> <span class="tag-pill tag-meta">CD 28s</span></div><div class="info-skill-nums">對野怪／小兵造成 ${dmg} 點真實傷害，並回復 ${Math.round(85 + p.maxHp * 0.06)} 生命。</div><div class="info-skill-desc">裝備打野刀額外 +180 真傷，搶奪小龍與巴龍必備。</div>`;
+    hoverTip.style.display = "block";
+  });
+  document.getElementById("sk-smite").addEventListener("mouseleave", () => { hoverTip.style.display = "none"; });
+  document.getElementById("sk-recall").onclick = triggerRecall;
+
+  // Drawers & Menu Buttons
   const pingDrawer = document.getElementById("ping-drawer");
   const menuDrawer = document.getElementById("menu-drawer");
   document.getElementById("btn-ping-menu").onclick = () => {
@@ -1668,13 +2198,25 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     menuDrawer.classList.toggle("open");
     pingDrawer.classList.remove("open");
   };
-  document.getElementById("btn-shop").onclick = () => {
+  function openShopModal() {
     menuDrawer.classList.remove("open");
+    pingDrawer.classList.remove("open");
+    document.getElementById("info-modal").style.display = "none";
     document.getElementById("shop-modal").style.display = "flex";
     renderShop();
-  };
-  document.getElementById("hud-gold-pill").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
+  }
+  document.getElementById("btn-shop").onclick = openShopModal;
+  document.getElementById("hud-gold-pill").onclick = openShopModal;
+  document.getElementById("mobile-quick-buy").onclick = openShopModal;
   document.getElementById("btn-close-shop").onclick = () => { document.getElementById("shop-modal").style.display = "none"; };
+
+  document.getElementById("btn-hero-info-pc").onclick = openHeroInfoModal;
+  document.getElementById("btn-open-info-menu").onclick = openHeroInfoModal;
+  document.getElementById("mobile-info-btn").onclick = openHeroInfoModal;
+  document.getElementById("mobile-status-strip").onclick = openHeroInfoModal;
+  document.getElementById("hud-portrait-btn").onclick = openHeroInfoModal;
+  document.getElementById("btn-close-info").onclick = () => { document.getElementById("info-modal").style.display = "none"; };
+
   const btnPx = document.getElementById("btn-pixel-scale");
   if (btnPx) {
     btnPx.onclick = () => {
@@ -1684,7 +2226,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   }
   document.getElementById("btn-toggle-ctrl").onclick = () => {
     isMobileMode = !isMobileMode;
-    document.getElementById("mobile-controls").style.display = isMobileMode ? "block" : "none";
+    syncMobileModeUI();
     menuDrawer.classList.remove("open");
   };
   document.getElementById("btn-exit").onclick = () => {
@@ -1693,28 +2235,166 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   };
   document.getElementById("btn-start-match").onclick = startMatch;
 
-  const joyBase = document.getElementById("joy-base"), joyKnob = document.getElementById("joy-knob");
-  let joyActive = false;
-  function updateJoy(cx0, cy0) {
-    const rect = joyBase.getBoundingClientRect();
-    let dx = cx0 - (rect.left + rect.width / 2), dy = cy0 - (rect.top + rect.height / 2);
-    const maxR = Math.min(44, rect.width * 0.36), d = Math.hypot(dx, dy);
+  // ==================== MULTI-TOUCH FLOATING LEFT JOYSTICK ====================
+  const joyZone = document.getElementById("joy-zone");
+  const joyBase = document.getElementById("joy-base");
+  const joyKnob = document.getElementById("joy-knob");
+  let joyPointerId = null;
+  let joyOrigin = { x: 0, y: 0 };
+
+  function updateFloatingJoy(cx0, cy0) {
+    const maxR = Math.min(44, joyBase.offsetWidth * 0.40);
+    let dx = cx0 - joyOrigin.x, dy = cy0 - joyOrigin.y;
+    const d = Math.hypot(dx, dy);
     if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
     joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
     joyVec = { x: dx / maxR, y: dy / maxR };
   }
-  function resetJoy() { joyActive = false; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = "translate(0,0)"; }
-  joyBase.addEventListener("pointerdown", (e) => { joyActive = true; joyBase.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
-  joyBase.addEventListener("pointermove", (e) => { if (joyActive) updateJoy(e.clientX, e.clientY); });
-  joyBase.addEventListener("pointerup", resetJoy);
-  joyBase.addEventListener("pointercancel", resetJoy);
+  function resetFloatingJoy() {
+    joyPointerId = null;
+    joyVec = { x: 0, y: 0 };
+    joyKnob.style.transform = "translate(0,0)";
+    joyBase.classList.remove("active");
+    joyBase.style.left = "";
+    joyBase.style.top = "";
+    joyBase.style.bottom = "";
+  }
+  joyZone.addEventListener("pointerdown", (e) => {
+    if (joyPointerId !== null) return;
+    e.preventDefault();
+    joyPointerId = e.pointerId;
+    joyZone.setPointerCapture(e.pointerId);
+    const zr = joyZone.getBoundingClientRect();
+    const half = joyBase.offsetWidth / 2;
+    const localX = clamp(e.clientX - zr.left, half + 6, zr.width - half - 6);
+    const localY = clamp(e.clientY - zr.top, half + 6, zr.height - half - 6);
+    joyBase.style.left = `${localX - half}px`;
+    joyBase.style.top = `${localY - half}px`;
+    joyBase.style.bottom = "auto";
+    joyBase.classList.add("active");
+    joyOrigin = { x: zr.left + localX, y: zr.top + localY };
+    updateFloatingJoy(e.clientX, e.clientY);
+  });
+  joyZone.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    updateFloatingJoy(e.clientX, e.clientY);
+  });
+  joyZone.addEventListener("pointerup", (e) => { if (e.pointerId === joyPointerId) resetFloatingJoy(); });
+  joyZone.addEventListener("pointercancel", (e) => { if (e.pointerId === joyPointerId) resetFloatingJoy(); });
 
-  document.getElementById("mobile-atk-btn").onclick = () => {
-    if (!match || !match.player.alive) return;
-    const p = match.player;
-    const tgt = getNearestEnemy(p.team, p.x, p.y, p.atkRange + 260) || getNearestJungle(p.x, p.y, p.atkRange + 260);
-    if (tgt) { p.atkTarget = tgt; p.moveTarget = null; }
-  };
+  // ==================== MULTI-TOUCH RIGHT-THUMB DRAG-TO-AIM SKILL ARC ====================
+  const cancelZoneEl = document.getElementById("aim-cancel-zone");
+  let activeSkillAim = null; // { pointerId, idx, btn, cx, cy }
+
+  for (let i = 1; i <= 4; i++) {
+    const mBtn = document.getElementById(`m-sk-${i}`);
+    if (!mBtn) continue;
+    mBtn.addEventListener("pointerdown", (e) => {
+      if (!match || !match.player.alive) return;
+      if (activeSkillAim) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const p = match.player;
+      const sk = p.data.skills[i];
+      if ((i === 4 && p.level < 6) || p.cds[i] > 0) return;
+
+      const r = mBtn.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      mBtn.setPointerCapture(e.pointerId);
+      mBtn.classList.add("aiming");
+      cancelZoneEl.classList.add("visible");
+      cancelZoneEl.classList.remove("hot");
+
+      const sa = smartAimPos();
+      const sdx = sa.x - p.x, sdy = sa.y - p.y, sdl = Math.hypot(sdx, sdy) || 1;
+      activeSkillAim = { pointerId: e.pointerId, idx: i, btn: mBtn, cx, cy, dragged: false };
+      aimPreview = {
+        idx: i, dirX: sdx / sdl, dirY: sdy / sdl,
+        range: sk.range || 460, radius: sk.radius || 130, pattern: sk.pattern,
+        cancel: false, normMag: 0.72,
+      };
+    });
+
+    mBtn.addEventListener("pointermove", (e) => {
+      if (!activeSkillAim || activeSkillAim.pointerId !== e.pointerId) return;
+      e.preventDefault();
+      const dx = e.clientX - activeSkillAim.cx, dy = e.clientY - activeSkillAim.cy;
+      const d = Math.hypot(dx, dy);
+      if (d > 16) {
+        activeSkillAim.dragged = true;
+        aimPreview.dirX = dx / d;
+        aimPreview.dirY = dy / d;
+        aimPreview.normMag = clamp(d / 84, 0.35, 1.0);
+      }
+      const cz = cancelZoneEl.getBoundingClientRect();
+      const inCancel = e.clientX >= cz.left - 18 && e.clientX <= cz.right + 18 && e.clientY >= cz.top - 18 && e.clientY <= cz.bottom + 18;
+      aimPreview.cancel = inCancel;
+      cancelZoneEl.classList.toggle("hot", inCancel);
+    });
+
+    const finishSkillAim = (e, cancelled) => {
+      if (!activeSkillAim || activeSkillAim.pointerId !== e.pointerId) return;
+      e.preventDefault();
+      const info = activeSkillAim;
+      const prev = aimPreview;
+      info.btn.classList.remove("aiming");
+      cancelZoneEl.classList.remove("visible", "hot");
+      activeSkillAim = null;
+      aimPreview = null;
+
+      if (!cancelled && prev && !prev.cancel && match && match.player.alive) {
+        const p = match.player;
+        if (info.dragged) {
+          const distLen = Math.max(140, prev.range * prev.normMag);
+          castSkill(p, info.idx, p.x + prev.dirX * distLen, p.y + prev.dirY * distLen);
+        } else {
+          const a = smartAimPos();
+          castSkill(p, info.idx, a.x, a.y);
+        }
+      }
+    };
+    mBtn.addEventListener("pointerup", (e) => finishSkillAim(e, false));
+    mBtn.addEventListener("pointercancel", (e) => finishSkillAim(e, true));
+  }
+
+  // Mobile Summoner Spells (Instant PointerDown, zero click lag!)
+  document.getElementById("m-sk-smite").addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (match) castSmite(match.player);
+  });
+  document.getElementById("m-sk-recall").addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    triggerRecall();
+  });
+
+  // Mobile Hold-to-Auto-Attack & Target-Lock Buttons (普攻 / 補兵 / 推塔)
+  function bindMobileAttackBtn(elId, mode) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    let pid = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (!match || !match.player.alive) return;
+      e.preventDefault(); e.stopPropagation();
+      pid = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("holding");
+      mobileAtkMode = mode;
+      const t = acquireMobileAttackTarget(match.player, mode);
+      if (t) { match.player.atkTarget = t; match.player.moveTarget = null; }
+    });
+    const release = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null;
+      el.classList.remove("holding");
+      if (mobileAtkMode === mode) mobileAtkMode = null;
+    };
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+  }
+  bindMobileAttackBtn("mobile-atk-btn", "HERO");
+  bindMobileAttackBtn("mobile-minion-btn", "MINION");
+  bindMobileAttackBtn("mobile-tower-btn", "TOWER");
 
   miniCanvas.addEventListener("click", (e) => {
     if (!match || !match.player.alive) return;

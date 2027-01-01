@@ -221,62 +221,75 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function buildMapConfig(mode) {
     if (mode === "ARAM") {
-      // Aligned pixel-perfectly to 16:9 map_aram_bridge.jpg (scaled to 3600 x 2025; bridge deck y=700..1325)
-      const mid = [{ x: 420, y: 1012 }, { x: 1120, y: 1012 }, { x: 1800, y: 1012 }, { x: 2480, y: 1012 }, { x: 3180, y: 1012 }];
+      // Massive 2.2x ARAM Celestial Skybridge (7,920 x 4,455 -> ~21s end-to-end march, wide 14m teamfight deck!)
+      const S = 2.2;
+      const sc = (p) => ({ x: Math.round(p.x * S), y: Math.round(p.y * S) });
+      const mid = [{ x: 420, y: 1012 }, { x: 1120, y: 1012 }, { x: 1800, y: 1012 }, { x: 2480, y: 1012 }, { x: 3180, y: 1012 }].map(sc);
       return {
-        mode, w: 3600, h: 2025, minX: 140, maxX: 3460, minY: 710, maxY: 1315,
-        blueSpawn: { x: 210, y: 1012 }, redSpawn: { x: 3390, y: 1012 },
+        mode, worldScale: S, w: Math.round(3600 * S), h: Math.round(2025 * S),
+        minX: Math.round(140 * S), maxX: Math.round(3460 * S), minY: Math.round(710 * S), maxY: Math.round(1315 * S),
+        blueSpawn: sc({ x: 210, y: 1012 }), redSpawn: sc({ x: 3390, y: 1012 }),
         blueWps: { TOP: mid, MID: mid, BOT: mid, JUNGLE: mid },
         redWps: { TOP: [...mid].reverse(), MID: [...mid].reverse(), BOT: [...mid].reverse(), JUNGLE: [...mid].reverse() },
         towers: [
-          { team: 0, x: 420, y: 1012, nexus: true, name: "藍方主堡水晶" },
-          { team: 0, x: 820, y: 840, nexus: false, name: "藍方內塔上" },
-          { team: 0, x: 820, y: 1185, nexus: false, name: "藍方內塔下" },
-          { team: 0, x: 1290, y: 1012, nexus: false, name: "藍方外塔" },
-          { team: 1, x: 3180, y: 1012, nexus: true, name: "紅方主堡水晶" },
-          { team: 1, x: 2780, y: 840, nexus: false, name: "紅方內塔上" },
-          { team: 1, x: 2780, y: 1185, nexus: false, name: "紅方內塔下" },
-          { team: 1, x: 2310, y: 1012, nexus: false, name: "紅方外塔" },
+          { team: 0, ...sc({ x: 420, y: 1012 }), nexus: true,  name: "藍方主堡水晶" },
+          { team: 0, ...sc({ x: 820, y: 840 }),  nexus: false, name: "藍方內塔上" },
+          { team: 0, ...sc({ x: 820, y: 1185 }), nexus: false, name: "藍方內塔下" },
+          { team: 0, ...sc({ x: 1320, y: 1012 }), nexus: false, name: "藍方外塔" },
+          { team: 1, ...sc({ x: 3180, y: 1012 }), nexus: true,  name: "紅方主堡水晶" },
+          { team: 1, ...sc({ x: 2780, y: 840 }),  nexus: false, name: "紅方內塔上" },
+          { team: 1, ...sc({ x: 2780, y: 1185 }), nexus: false, name: "紅方內塔下" },
+          { team: 1, ...sc({ x: 2280, y: 1012 }), nexus: false, name: "紅方外塔" },
         ],
         camps: [],
       };
     }
 
-    // Aligned pixel-perfectly to 1:1 map_3lane_rift.jpg (4200 x 4200)
-    const top = [{ x: 399, y: 3100 }, { x: 399, y: 1512 }, { x: 450, y: 630 }, { x: 750, y: 395 }, { x: 1850, y: 395 }, { x: 3250, y: 420 }, { x: 3612, y: 588 }];
-    const mid = [{ x: 960, y: 3240 }, { x: 1659, y: 2541 }, { x: 2100, y: 2100 }, { x: 2541, y: 1659 }, { x: 3240, y: 960 }, { x: 3612, y: 588 }];
-    const bot = [{ x: 1180, y: 3843 }, { x: 2688, y: 3843 }, { x: 3560, y: 3760 }, { x: 3810, y: 3380 }, { x: 3822, y: 2150 }, { x: 3810, y: 1080 }, { x: 3612, y: 588 }];
+    // Authentic League-of-Legends 2.4x Five-Elements Rift (10,080 x 10,080 -> 5.76x larger playable area + 3 tiers of towers!)
+    const S = 2.4;
+    const sc = (p) => ({ x: Math.round(p.x * S), y: Math.round(p.y * S) });
+    const top = [{ x: 399, y: 3100 }, { x: 399, y: 1512 }, { x: 450, y: 630 }, { x: 750, y: 395 }, { x: 1850, y: 395 }, { x: 3250, y: 420 }, { x: 3612, y: 588 }].map(sc);
+    const mid = [{ x: 960, y: 3240 }, { x: 1659, y: 2541 }, { x: 2100, y: 2100 }, { x: 2541, y: 1659 }, { x: 3240, y: 960 }, { x: 3612, y: 588 }].map(sc);
+    const bot = [{ x: 1180, y: 3843 }, { x: 2688, y: 3843 }, { x: 3560, y: 3760 }, { x: 3810, y: 3380 }, { x: 3822, y: 2150 }, { x: 3810, y: 1080 }, { x: 3612, y: 588 }].map(sc);
+    const rawCamps = [
+      { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1092, y: 2352, init: 6, respawn: 90, hp: 1450, ad: 58, r: 46, gold: 110, xp: 180 },
+      { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2142, y: 3108, init: 6, respawn: 90, hp: 1450, ad: 64, r: 46, gold: 110, xp: 180 },
+      { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1638, y: 3276, init: 4, respawn: 60, hp: 780,  ad: 40, r: 36, gold: 75,  xp: 120 },
+      { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3066, y: 1890, init: 6, respawn: 90, hp: 1450, ad: 58, r: 46, gold: 110, xp: 180 },
+      { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2016, y: 1050, init: 6, respawn: 90, hp: 1450, ad: 64, r: 46, gold: 110, xp: 180 },
+      { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 2562, y: 924,  init: 4, respawn: 60, hp: 780,  ad: 40, r: 36, gold: 75,  xp: 120 },
+      { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2814, y: 2940, init: 18, respawn: 130, hp: 3600, ad: 95, r: 62, gold: 250, xp: 320 },
+      { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1386, y: 1302, init: 45, respawn: 180, hp: 6200, ad: 145, r: 72, gold: 400, xp: 480 },
+    ];
     return {
-      mode, w: 4200, h: 4200, minX: 160, maxX: 4040, minY: 160, maxY: 4040,
-      blueSpawn: { x: 280, y: 3920 }, redSpawn: { x: 3910, y: 330 },
+      mode, worldScale: S, w: Math.round(4200 * S), h: Math.round(4200 * S),
+      minX: Math.round(160 * S), maxX: Math.round(4040 * S), minY: Math.round(160 * S), maxY: Math.round(4040 * S),
+      blueSpawn: sc({ x: 280, y: 3920 }), redSpawn: sc({ x: 3910, y: 330 }),
       blueWps: { TOP: top, MID: mid, BOT: bot, JUNGLE: mid },
       redWps: { TOP: [...top].reverse(), MID: [...mid].reverse(), BOT: [...bot].reverse(), JUNGLE: [...mid].reverse() },
       towers: [
-        { team: 0, x: 525, y: 3675, nexus: true, name: "藍方主堡水晶" },
-        { team: 0, x: 399, y: 1512, nexus: false, name: "藍方上路外塔" },
-        { team: 0, x: 399, y: 2352, nexus: false, name: "藍方上路內塔" },
-        { team: 0, x: 1659, y: 2541, nexus: false, name: "藍方中路外塔" },
-        { team: 0, x: 1197, y: 3003, nexus: false, name: "藍方中路內塔" },
-        { team: 0, x: 2688, y: 3843, nexus: false, name: "藍方下路外塔" },
-        { team: 0, x: 1764, y: 3843, nexus: false, name: "藍方下路內塔" },
-        { team: 1, x: 3612, y: 588, nexus: true, name: "紅方主堡水晶" },
-        { team: 1, x: 1386, y: 378, nexus: false, name: "紅方上路外塔" },
-        { team: 1, x: 2310, y: 399, nexus: false, name: "紅方上路內塔" },
-        { team: 1, x: 2541, y: 1659, nexus: false, name: "紅方中路外塔" },
-        { team: 1, x: 2940, y: 1260, nexus: false, name: "紅方中路內塔" },
-        { team: 1, x: 3822, y: 2688, nexus: false, name: "紅方下路外塔" },
-        { team: 1, x: 3822, y: 1806, nexus: false, name: "紅方下路內塔" },
+        { team: 0, ...sc({ x: 525, y: 3675 }),  nexus: true,  name: "藍方主堡水晶" },
+        { team: 0, ...sc({ x: 399, y: 1512 }),  nexus: false, name: "藍方上路外塔" },
+        { team: 0, ...sc({ x: 399, y: 2352 }),  nexus: false, name: "藍方上路內塔" },
+        { team: 0, ...sc({ x: 430, y: 3040 }),  nexus: false, name: "藍方上路高地塔" },
+        { team: 0, ...sc({ x: 1659, y: 2541 }), nexus: false, name: "藍方中路外塔" },
+        { team: 0, ...sc({ x: 1260, y: 2940 }), nexus: false, name: "藍方中路內塔" },
+        { team: 0, ...sc({ x: 960, y: 3240 }),  nexus: false, name: "藍方中路高地塔" },
+        { team: 0, ...sc({ x: 2688, y: 3843 }), nexus: false, name: "藍方下路外塔" },
+        { team: 0, ...sc({ x: 1820, y: 3843 }), nexus: false, name: "藍方下路內塔" },
+        { team: 0, ...sc({ x: 1180, y: 3810 }), nexus: false, name: "藍方下路高地塔" },
+        { team: 1, ...sc({ x: 3612, y: 588 }),  nexus: true,  name: "紅方主堡水晶" },
+        { team: 1, ...sc({ x: 1386, y: 378 }),  nexus: false, name: "紅方上路外塔" },
+        { team: 1, ...sc({ x: 2250, y: 399 }),  nexus: false, name: "紅方上路內塔" },
+        { team: 1, ...sc({ x: 2960, y: 420 }),  nexus: false, name: "紅方上路高地塔" },
+        { team: 1, ...sc({ x: 2541, y: 1659 }), nexus: false, name: "紅方中路外塔" },
+        { team: 1, ...sc({ x: 2920, y: 1280 }), nexus: false, name: "紅方中路內塔" },
+        { team: 1, ...sc({ x: 3220, y: 980 }),  nexus: false, name: "紅方中路高地塔" },
+        { team: 1, ...sc({ x: 3822, y: 2688 }), nexus: false, name: "紅方下路外塔" },
+        { team: 1, ...sc({ x: 3822, y: 1820 }), nexus: false, name: "紅方下路內塔" },
+        { team: 1, ...sc({ x: 3790, y: 1180 }), nexus: false, name: "紅方下路高地塔" },
       ],
-      camps: [
-        { id: "b_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 1092, y: 2352, init: 6, respawn: 90, hp: 1450, ad: 58, r: 42, gold: 110, xp: 180 },
-        { id: "b_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2142, y: 3108, init: 6, respawn: 90, hp: 1450, ad: 64, r: 42, gold: 110, xp: 180 },
-        { id: "b_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 1638, y: 3276, init: 4, respawn: 60, hp: 780,  ad: 40, r: 32, gold: 75,  xp: 120 },
-        { id: "r_blue", kind: "BLUE_BUFF", name: "寒玉白虎(藍Buff)", x: 3066, y: 1890, init: 6, respawn: 90, hp: 1450, ad: 58, r: 42, gold: 110, xp: 180 },
-        { id: "r_red",  kind: "RED_BUFF",  name: "炎陽朱雀(紅Buff)", x: 2016, y: 1050, init: 6, respawn: 90, hp: 1450, ad: 64, r: 42, gold: 110, xp: 180 },
-        { id: "r_wolf", kind: "WOLF",      name: "靈森妖狼",         x: 2562, y: 924,  init: 4, respawn: 60, hp: 780,  ad: 40, r: 32, gold: 75,  xp: 120 },
-        { id: "drake",  kind: "DRAKE",     name: "五行靈龍(小龍)",   x: 2814, y: 2940, init: 18, respawn: 130, hp: 3600, ad: 95, r: 54, gold: 250, xp: 320 },
-        { id: "baron",  kind: "BARON",     name: "鴻蒙聖獸(巴龍)",   x: 1386, y: 1302, init: 45, respawn: 180, hp: 6200, ad: 145, r: 62, gold: 400, xp: 480 },
-      ],
+      camps: rawCamps.map((c) => ({ ...c, ...sc(c) })),
     };
   }
 
@@ -649,7 +662,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function buyItem(h, itemId) {
     if (h.items.length >= 6) return false;
-    const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 420;
+    const shopR = 420 * (match.cfg.worldScale || 1);
+    const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR;
     if (!atBase) {
       if (h.isPlayer) showBanner("🛒 請回城到基地溫泉附近（或復活期間）購買裝備！");
       return false;
@@ -698,11 +712,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
     const camps = cfg.camps.map((c) => ({ ...c, timer: c.init, active: null }));
 
-    // Frame the VERY FIRST 3D SHOT showcasing the Blender 3D stone bridge, turrets, river & lanes!
+    // Start player marching down the wide Mid Lane / ARAM Skybridge!
+    const ws = cfg.worldScale || 1.0;
     if (selectedMode === "THREE_LANE") {
-      heroes[0].x = 1560; heroes[0].y = 2640;
+      heroes[0].x = Math.round(1420 * ws); heroes[0].y = Math.round(2780 * ws);
     } else {
-      heroes[0].x = 1180; heroes[0].y = 1012;
+      heroes[0].x = Math.round(1180 * ws); heroes[0].y = Math.round(1012 * ws);
     }
 
     match = {
@@ -725,6 +740,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       btn.querySelector(".sname").textContent = sk.name.slice(0, 4);
       btn.title = `${sk.name} (CD ${sk.cooldown}s): ${sk.description}`;
     }
+    document.getElementById("ping-drawer")?.classList.remove("open");
+    document.getElementById("menu-drawer")?.classList.remove("open");
     document.getElementById("mobile-controls").style.display = isMobileMode ? "block" : "none";
     document.getElementById("end-modal").style.display = "none";
     elLobby.style.display = "none";
@@ -732,7 +749,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     renderer3d.resize(window.innerWidth, window.innerHeight);
     renderer3d.loadMatchArena(match);
     renderShop();
-    showBanner(selectedMode === "ARAM" ? "🌉 Blender 3D 仙境天橋 ARAM 開戰！" : "⚔️ 歡迎來到 Blender 3D 五行峽谷！滾輪可縮放視角！");
+    showBanner(selectedMode === "ARAM" ? "🌉 仙境天橋 ARAM 開戰！" : "⚔️ 五行峽谷開戰！全軍出擊！");
 
     lastTs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
@@ -765,7 +782,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   }
 
   function updateAI(h, dt) {
-    if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 420)) {
+    const shopR = 420 * (match.cfg.worldScale || 1);
+    if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR)) {
       if (h.lane === "JUNGLE" && h.items.length === 0 && h.gold >= 450) buyItem(h, "hunter_knife");
       else {
         const affordable = ITEMS.filter((it) => it.cost <= h.gold && !(h.items.length > 0 && it.category === "START"));
@@ -835,7 +853,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       match.relicTimer -= dt;
       if (match.relicTimer <= 0) {
         match.relicTimer = 34;
-        [1480, 2120].forEach((rx) => match.zones.push({ kind: "SHRINE", team: 0, x: rx, y: 1012, r: 95, age: 0, dur: 9, tick: 0, raw: 0, dmgType: "NONE", eff: "heal", heal: 260, col: "#4ade80" }));
+        const ws = match.cfg.worldScale || 1;
+        [1480, 2120].forEach((rx) => match.zones.push({ kind: "SHRINE", team: 0, x: rx * ws, y: 1012 * ws, r: 120, age: 0, dur: 9, tick: 0, raw: 0, dmgType: "NONE", eff: "heal", heal: 260, col: "#4ade80" }));
       }
     }
 
@@ -879,7 +898,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       h.animTimer += dt;
       if (h.animLock > 0) h.animLock = Math.max(0, h.animLock - dt);
 
-      const inFountain = Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < 250;
+      const fountainR = 250 * (match.cfg.worldScale || 1);
+      const inFountain = Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < fountainR;
       if (inFountain && match.cfg.mode === "THREE_LANE") {
         h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.16 * dt);
         h.res = Math.min(h.resMax, h.res + h.resMax * 0.22 * dt);
@@ -1103,11 +1123,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     let targetCamX, targetCamY;
     if (renderer3d && renderer3d.ready && !renderer3d.failed) {
       if (match.cfg.mode === "ARAM") {
-        targetCamX = clamp(match.player.x, 420, match.cfg.w - 420);
-        targetCamY = 1012;
+        targetCamX = clamp(match.player.x, 600, match.cfg.w - 600);
+        targetCamY = match.cfg.h * 0.5;
       } else {
-        targetCamX = clamp(match.player.x, 260, match.cfg.w - 260);
-        targetCamY = clamp(match.player.y, 260, match.cfg.h - 260);
+        targetCamX = clamp(match.player.x, 450, match.cfg.w - 450);
+        targetCamY = clamp(match.player.y, 450, match.cfg.h - 450);
       }
     } else {
       const halfW = canvas.width / 2, halfH = canvas.height / 2;
@@ -1175,7 +1195,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     // 1. 3D-Projected Tower & Nexus HP Bars
     match.towers.forEach((t) => {
       if (!t.alive) return;
-      const p = renderer3d.worldToScreen(t.x, t.y, t.nexus ? 3.55 : 2.65);
+      const p = renderer3d.worldToScreen(t.x, t.y, t.nexus ? 6.2 : 4.35);
       if (!p) return;
       drawSmallHpBar(p.x, p.y, t.nexus ? 114 : 78, 8, t.hp / t.maxHp, t.team);
     });
@@ -1474,9 +1494,13 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const sx = mw / c.w, sy = mh / c.h;
 
     // Camera viewport white box (classic LoL minimap!)
-    const vx = (match.camX - canvas.width / 2) * sx, vy = (match.camY - canvas.height / 2) * sy;
+    const use3D = renderer3d && renderer3d.ready && !renderer3d.failed;
+    const aspect = Math.max(0.5, canvas.width / Math.max(1, canvas.height));
+    const viewH = use3D ? (1680 * ((renderer3d.camDist || 18.8) / 18.8)) : canvas.height;
+    const viewW = use3D ? (viewH * aspect) : canvas.width;
+    const vx = (match.camX - viewW / 2) * sx, vy = (match.camY - viewH / 2) * sy;
     mctx.strokeStyle = "rgba(255,255,255,0.82)"; mctx.lineWidth = 1.3;
-    mctx.strokeRect(vx, vy, canvas.width * sx, canvas.height * sy);
+    mctx.strokeRect(vx, vy, viewW * sx, viewH * sy);
 
     match.monsters.forEach((jm) => {
       if (!jm.alive) return;
@@ -1634,21 +1658,39 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     if (match.cfg.mode === "ARAM") addFloatText(match.player.x, match.player.y, "ARAM禁止回城!", "#f87171");
     else { match.player.recalling = true; match.player.recallTimer = 4; match.player.moveTarget = null; }
   };
-  document.getElementById("btn-shop").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
+  const pingDrawer = document.getElementById("ping-drawer");
+  const menuDrawer = document.getElementById("menu-drawer");
+  document.getElementById("btn-ping-menu").onclick = () => {
+    pingDrawer.classList.toggle("open");
+    menuDrawer.classList.remove("open");
+  };
+  document.getElementById("btn-menu-toggle").onclick = () => {
+    menuDrawer.classList.toggle("open");
+    pingDrawer.classList.remove("open");
+  };
+  document.getElementById("btn-shop").onclick = () => {
+    menuDrawer.classList.remove("open");
+    document.getElementById("shop-modal").style.display = "flex";
+    renderShop();
+  };
   document.getElementById("hud-gold-pill").onclick = () => { document.getElementById("shop-modal").style.display = "flex"; renderShop(); };
   document.getElementById("btn-close-shop").onclick = () => { document.getElementById("shop-modal").style.display = "none"; };
   const btnPx = document.getElementById("btn-pixel-scale");
   if (btnPx) {
     btnPx.onclick = () => {
-      const ps = renderer3d.cyclePixelScale();
-      btnPx.textContent = ps === 1 ? "🎨 3D像素: HD" : `🎨 3D像素: ${ps}x`;
+      const label = renderer3d.cyclePixelScale();
+      btnPx.textContent = `🎨 畫質: ${label}`;
     };
   }
   document.getElementById("btn-toggle-ctrl").onclick = () => {
     isMobileMode = !isMobileMode;
     document.getElementById("mobile-controls").style.display = isMobileMode ? "block" : "none";
+    menuDrawer.classList.remove("open");
   };
-  document.getElementById("btn-exit").onclick = () => window.gameApi.returnToLobby();
+  document.getElementById("btn-exit").onclick = () => {
+    menuDrawer.classList.remove("open");
+    window.gameApi.returnToLobby();
+  };
   document.getElementById("btn-start-match").onclick = startMatch;
 
   const joyBase = document.getElementById("joy-base"), joyKnob = document.getElementById("joy-knob");
@@ -1656,7 +1698,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   function updateJoy(cx0, cy0) {
     const rect = joyBase.getBoundingClientRect();
     let dx = cx0 - (rect.left + rect.width / 2), dy = cy0 - (rect.top + rect.height / 2);
-    const maxR = 44, d = Math.hypot(dx, dy);
+    const maxR = Math.min(44, rect.width * 0.36), d = Math.hypot(dx, dy);
     if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
     joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
     joyVec = { x: dx / maxR, y: dy / maxR };
@@ -1686,6 +1728,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   window.gameApi = {
     ping(type, x, y) {
       if (!match) return;
+      document.getElementById("ping-drawer")?.classList.remove("open");
       const meta = {
         ATTACK: { label: "⚔️ 進攻！", col: "#f87171", freq: 660 },
         RETREAT: { label: "⚠️ 撤退！", col: "#facc15", freq: 420 },
@@ -1696,7 +1739,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       playTone(meta.freq, 0.16, 0.07);
       showBanner(`你發出了訊號：${meta.label}`);
     },
-    voice(txt) { playTone(587, 0.15, 0.07); showBanner(`📢 你：${txt}`); },
+    voice(txt) {
+      document.getElementById("ping-drawer")?.classList.remove("open");
+      playTone(587, 0.15, 0.07);
+      showBanner(`📢 你：${txt}`);
+    },
     returnToLobby() {
       if (rafId) cancelAnimationFrame(rafId);
       match = null;

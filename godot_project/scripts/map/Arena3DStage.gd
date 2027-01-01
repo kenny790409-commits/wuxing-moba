@@ -16,7 +16,7 @@ const STRUCT_MODELS := {
 }
 
 @export var map_mode: String = "THREE_LANE"
-@export var camera_distance: float = 17.5
+@export var camera_distance: float = 18.8
 @export var camera_pitch_deg: float = 53.0
 
 var cam3d: Camera3D
@@ -25,8 +25,9 @@ var world_env: WorldEnvironment
 var map_root: Node3D
 var structures_root: Node3D
 var units_root: Node3D
-var map_half_w: float = 21.0
-var map_half_h: float = 21.0
+var world_scale: float = 2.4
+var map_half_w: float = 50.4
+var map_half_h: float = 50.4
 var target_pos: Vector3 = Vector3.ZERO
 
 
@@ -56,7 +57,7 @@ func _setup_environment_and_lights() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.11, 0.20, 0.28)
-	env.fog_density = 0.0065
+	env.fog_density = 0.0040
 	world_env.environment = env
 	add_child(world_env)
 
@@ -72,7 +73,7 @@ func _setup_camera() -> void:
 	cam3d = Camera3D.new()
 	cam3d.fov = 40.0
 	cam3d.near = 0.5
-	cam3d.far = 220.0
+	cam3d.far = 260.0
 	add_child(cam3d)
 	cam3d.make_current()
 	_update_camera_transform()
@@ -80,8 +81,9 @@ func _setup_camera() -> void:
 
 func load_arena(mode: String) -> void:
 	map_mode = mode
-	map_half_w = 18.0 if mode == "ARAM" else 21.0
-	map_half_h = 10.125 if mode == "ARAM" else 21.0
+	world_scale = 2.2 if mode == "ARAM" else 2.4
+	map_half_w = (18.0 if mode == "ARAM" else 21.0) * world_scale
+	map_half_h = (10.125 if mode == "ARAM" else 21.0) * world_scale
 
 	for c in map_root.get_children():
 		c.queue_free()
@@ -92,7 +94,9 @@ func load_arena(mode: String) -> void:
 	if ResourceLoader.exists(model_path):
 		var packed: PackedScene = load(model_path)
 		if packed:
-			map_root.add_child(packed.instantiate())
+			var inst: Node3D = packed.instantiate()
+			inst.scale = Vector3(world_scale, world_scale, world_scale)
+			map_root.add_child(inst)
 
 	# Adjust mood for ARAM twilight skybridge vs 3-Lane sunlit rift
 	if world_env and world_env.environment:
@@ -107,7 +111,8 @@ func load_arena(mode: String) -> void:
 
 
 func gameplay_to_world3d(gx: float, gy: float, elev: float = 0.08) -> Vector3:
-	return Vector3(gx / 100.0 - map_half_w, elev, gy / 100.0 - map_half_h)
+	var ground_y := 0.06 * world_scale + elev
+	return Vector3(gx / 100.0 - map_half_w, ground_y, gy / 100.0 - map_half_h)
 
 
 func spawn_structure_3d(struct_key: String, gx: float, gy: float, is_nexus: bool = false) -> Node3D:
@@ -118,8 +123,8 @@ func spawn_structure_3d(struct_key: String, gx: float, gy: float, is_nexus: bool
 	if not packed:
 		return null
 	var inst: Node3D = packed.instantiate()
-	inst.position = gameplay_to_world3d(gx, gy, 0.28 if is_nexus else 0.08)
-	var sc := 0.72 if is_nexus else 0.62
+	inst.position = gameplay_to_world3d(gx, gy, 0.24 if is_nexus else 0.04)
+	var sc := 1.38 if is_nexus else 1.05
 	inst.scale = Vector3(sc, sc, sc)
 	structures_root.add_child(inst)
 	return inst

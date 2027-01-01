@@ -58,7 +58,7 @@ const PIXEL_OUTLINE_FRAG = /* glsl */ `
     float dSceneC = linearizeDepth(texture2D(tSceneDepth, snappedUv).r);
     float dUnitC  = linearizeDepth(texture2D(tUnitDepth, snappedUv).r);
 
-    // 4-neighbor cardinal texel offsets (exact 1px crisp pixel-art outline!)
+    // 4-neighbor cardinal texel offsets (exact crisp 1px pixel-art outline!)
     vec2 offL = vec2(-uTexelSize.x, 0.0);
     vec2 offR = vec2( uTexelSize.x, 0.0);
     vec2 offU = vec2(0.0,  uTexelSize.y);
@@ -79,41 +79,34 @@ const PIXEL_OUTLINE_FRAG = /* glsl */ `
     float dSU = linearizeDepth(texture2D(tSceneDepth, snappedUv + offU).r);
     float dSD = linearizeDepth(texture2D(tSceneDepth, snappedUv + offD).r);
 
-    vec3 outlineDark = vec3(0.106, 0.071, 0.110); // #1b121c deep plum-charcoal pixel outline!
+    vec3 outlineDark = vec3(0.106, 0.071, 0.110); // #1b121c deep plum-charcoal 1px outline!
     vec3 outCol = sceneCol.rgb;
 
-    // 1. Crisp 1-pixel EXTERNAL silhouette outline around every 3D skeletal character, mount, golem & turret!
+    // 1. Crisp 1-pixel EXTERNAL silhouette outline strictly around 3D skeletal heroes, mounts, golems & turrets
     bool isOutsideUnit = (uC.a < 0.5);
     bool touchesVisibleUnit =
-      (aL > 0.5 && dUL <= dSL + 0.35) ||
-      (aR > 0.5 && dUR <= dSR + 0.35) ||
-      (aU > 0.5 && dUU <= dSU + 0.35) ||
-      (aD > 0.5 && dUD <= dSD + 0.35);
+      (aL > 0.5 && dUL <= dSL + 0.40) ||
+      (aR > 0.5 && dUR <= dSR + 0.40) ||
+      (aU > 0.5 && dUU <= dSU + 0.40) ||
+      (aD > 0.5 && dUD <= dSD + 0.40);
 
     if (isOutsideUnit && touchesVisibleUnit) {
       outCol = outlineDark;
-    } else if (!isOutsideUnit && dUnitC <= dSceneC + 0.25) {
-      // 2. Crisp 1-pixel INTERNAL depth-crease lines (separating weapons, heads, overlapping limbs & golems!)
+    } else if (!isOutsideUnit && dUnitC <= dSceneC + 0.30) {
+      // 2. Crisp 1-pixel INTERNAL depth-crease lines (separating weapons, heads & overlapping limbs/golems)
       float maxJump = max(
         max(max(dUL - dUnitC, dUR - dUnitC), max(dUU - dUnitC, dUD - dUnitC)),
         0.0
       );
-      if (maxJump > 0.36) {
-        outCol = mix(outCol, outlineDark, 0.85);
+      if (maxJump > 0.42) {
+        outCol = mix(outCol, outlineDark, 0.80);
       } else {
-        // Subtle vibrancy boost so 3D skeletal heroes pop crisply against the arena!
-        outCol *= 1.18;
-      }
-    } else {
-      // 3. Subtle architectural pixel depth-edge lines on 3D cliffs, stone bridge curbs & parapets!
-      float envJump = max(max(abs(dSL - dSceneC), abs(dSR - dSceneC)), max(abs(dSU - dSceneC), abs(dSD - dSceneC)));
-      if (envJump > 0.90) {
-        outCol = mix(outCol, outlineDark, 0.35);
+        outCol *= 1.15;
       }
     }
 
-    // Proper linear -> sRGB gamma encoding for WebGLRenderTarget output (crisp, bright studio pixel colors!)
-    outCol = pow(clamp(outCol * 1.15, 0.0, 1.0), vec3(1.0 / 2.2));
+    // Proper linear -> sRGB gamma encoding for luminous, clean studio colors!
+    outCol = pow(clamp(outCol * 1.14, 0.0, 1.0), vec3(1.0 / 2.2));
     gl_FragColor = vec4(outCol, 1.0);
   }
 `;
@@ -125,22 +118,23 @@ export class WuXing3DRenderer {
     this.failed = false;
     this.mode = null;
 
-    this.mapHalfW = 21.0;
-    this.mapHalfH = 21.0;
-    this.camDist = 14.8; // Slightly closer authentic pixel-action RPG framing so 3D skeletal details shine!
-    this.pixelSize = 3;  // Default 3x chunky pixel-art density (matches user's reference screenshot!)
+    this.mapHalfW = 50.4;
+    this.mapHalfH = 50.4;
+    this.worldScale = 2.4;
+    this.camDist = 18.8;     // Authentic LoL tactical field-of-view over the enlarged 100m 3D arena!
+    this.qualityPreset = 0;  // 0 = 精細像素 (fine crisp), 1 = 復古像素 (retro), 2 = 高畫質 3D (native HD + 1px toon outline)
 
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
-        antialias: false, // Crisp pixel edges!
+        antialias: false,
         alpha: false,
         powerPreference: "high-performance",
       });
-      this.renderer.setPixelRatio(1); // Exact integer pixel mapping
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(window.innerWidth, window.innerHeight, false);
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.BasicShadowMap; // Hard crisp pixel-art shadows!
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.06;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -152,9 +146,9 @@ export class WuXing3DRenderer {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1b2a);
-    this.scene.fog = new THREE.FogExp2(0x132638, 0.0082);
+    this.scene.fog = new THREE.FogExp2(0x132638, 0.0042);
 
-    this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 160);
+    this.camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 260);
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.08);
 
@@ -164,16 +158,16 @@ export class WuXing3DRenderer {
 
     this.sunLight = new THREE.DirectionalLight(0xffecc9, 2.35);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.mapSize.width = 2048;
+    this.sunLight.shadow.mapSize.height = 2048;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 65;
-    const sc = 16;
+    this.sunLight.shadow.camera.far = 85;
+    const sc = 24;
     this.sunLight.shadow.camera.left = -sc;
     this.sunLight.shadow.camera.right = sc;
     this.sunLight.shadow.camera.top = sc;
     this.sunLight.shadow.camera.bottom = -sc;
-    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.bias = -0.0006;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -183,7 +177,7 @@ export class WuXing3DRenderer {
     this.vfxGroup = new THREE.Group();
     this.scene.add(this.mapGroup, this.structuresGroup, this.unitsGroup, this.vfxGroup);
 
-    // Two-pass low-res Pixelation + 1px GLSL Outline Post-Process Setup
+    // Two-pass Fine Pixelation + 1px GLSL Outline Post-Process Setup
     this.postScene = new THREE.Scene();
     this.postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.postMat = new THREE.ShaderMaterial({
@@ -194,7 +188,7 @@ export class WuXing3DRenderer {
         tSceneDepth: { value: null },
         tUnit: { value: null },
         tUnitDepth: { value: null },
-        uTexelSize: { value: new THREE.Vector2(1 / 426, 1 / 240) },
+        uTexelSize: { value: new THREE.Vector2(1 / 720, 1 / 405) },
         uNear: { value: this.camera.near },
         uFar: { value: this.camera.far },
         uEnablePixelOutline: { value: 1.0 },
@@ -213,7 +207,7 @@ export class WuXing3DRenderer {
     this.glbCache = new Map();
     this.aoeTexCache = new Map();
     this.towerMeshes = new Map();
-    this.unitRigs = new Map(); // unit -> { rig, container, ringMesh, shadowMesh }
+    this.unitRigs = new Map();
     this.animatedRiver = null;
     this.animatedSpires = [];
     this.animatedMist = null;
@@ -238,9 +232,26 @@ export class WuXing3DRenderer {
     if (this.rtScene) { this.rtScene.depthTexture?.dispose(); this.rtScene.dispose(); }
     if (this.rtUnit) { this.rtUnit.depthTexture?.dispose(); this.rtUnit.dispose(); }
 
-    const ps = Math.max(1, this.pixelSize);
-    const lowW = Math.max(160, Math.floor(w / ps));
-    const lowH = Math.max(90, Math.floor(h / ps));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const aspect = w / Math.max(1, h);
+    let lowW, lowH;
+    if (this.qualityPreset === 2) {
+      // Native HD + crisp 1px toon outlines
+      lowW = Math.max(320, Math.round(w * dpr));
+      lowH = Math.max(180, Math.round(h * dpr));
+    } else if (this.qualityPreset === 1) {
+      // Classic retro pixel density (~440px height/width balanced)
+      const targetLong = 460;
+      lowW = aspect >= 1 ? targetLong : Math.round(targetLong * aspect);
+      lowH = aspect >= 1 ? Math.round(targetLong / aspect) : targetLong;
+    } else {
+      // Fine crisp pixel-art default (~740px long edge — razor-sharp, zero chunky Lego blocks!)
+      const targetLong = 740;
+      lowW = aspect >= 1 ? targetLong : Math.round(targetLong * aspect);
+      lowH = aspect >= 1 ? Math.round(targetLong / aspect) : targetLong;
+    }
+    lowW = Math.max(240, lowW);
+    lowH = Math.max(160, lowH);
 
     const makeRT = () => {
       const dt = new THREE.DepthTexture(lowW, lowH);
@@ -267,13 +278,13 @@ export class WuXing3DRenderer {
     this.postMat.uniforms.tUnit.value = this.rtUnit.texture;
     this.postMat.uniforms.tUnitDepth.value = this.rtUnit.depthTexture;
     this.postMat.uniforms.uTexelSize.value.set(1 / lowW, 1 / lowH);
-    this.postMat.uniforms.uEnablePixelOutline.value = ps >= 2 ? 1.0 : 0.0;
+    this.postMat.uniforms.uEnablePixelOutline.value = 1.0;
   }
 
   cyclePixelScale() {
-    this.pixelSize = this.pixelSize === 3 ? 2 : (this.pixelSize === 2 ? 1 : 3);
+    this.qualityPreset = (this.qualityPreset + 1) % 3;
     this._rebuildRenderTargets(window.innerWidth, window.innerHeight);
-    return this.pixelSize;
+    return ["精細像素", "復古像素", "高畫質 3D"][this.qualityPreset];
   }
 
   resize(w, h) {
@@ -363,12 +374,14 @@ export class WuXing3DRenderer {
   async loadMatchArena(match) {
     if (this.failed) return;
     this.mode = match.cfg.mode;
+    this.worldScale = match.cfg.worldScale || 1.0;
     this.mapHalfW = match.cfg.w / 200.0;
     this.mapHalfH = match.cfg.h / 200.0;
+    this.groundPlane.constant = -(0.06 * this.worldScale);
 
     if (this.mode === "ARAM") {
       this.scene.background.setHex(0x0b1628);
-      this.scene.fog = new THREE.FogExp2(0x102038, 0.010);
+      this.scene.fog = new THREE.FogExp2(0x102038, 0.0055);
       this.sunLight.color.setHex(0xe8f2ff);
       this.sunLight.intensity = 2.25;
       this.hemiLight.color.setHex(0x88befc);
@@ -376,7 +389,7 @@ export class WuXing3DRenderer {
       this.hemiLight.intensity = 0.98;
     } else {
       this.scene.background.setHex(0x162b3a);
-      this.scene.fog = new THREE.FogExp2(0x1c3442, 0.0068);
+      this.scene.fog = new THREE.FogExp2(0x1c3442, 0.0040);
       this.sunLight.color.setHex(0xffebd0);
       this.sunLight.intensity = 2.45;
       this.hemiLight.color.setHex(0x9bd2ff);
@@ -408,6 +421,7 @@ export class WuXing3DRenderer {
       ]);
 
       const mapRoot = mapProto.clone(true);
+      mapRoot.scale.setScalar(this.worldScale);
       mapRoot.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = !obj.name.includes("Terrain") && !obj.name.includes("River_Water") && !obj.name.includes("Chasm_Mist");
@@ -438,8 +452,9 @@ export class WuXing3DRenderer {
       match.towers.forEach((t) => {
         const proto = t.nexus ? (t.team === 0 ? nbProto : nrProto) : (t.team === 0 ? tbProto : trProto);
         const inst = proto.clone(true);
-        inst.position.copy(this.g2w(t.x, t.y, t.nexus ? 0.28 : 0.08));
-        inst.scale.setScalar(t.nexus ? 0.72 : 0.62);
+        const baseElev = (t.nexus ? 0.28 : 0.06) * this.worldScale;
+        inst.position.copy(this.g2w(t.x, t.y, baseElev));
+        inst.scale.setScalar(t.nexus ? 1.38 : 1.05);
         let crystalObj = null;
         inst.traverse((c) => {
           if (c.isMesh) {
@@ -506,6 +521,7 @@ export class WuXing3DRenderer {
       this.vfxGroup.add(mesh);
       this.vfxMeshes.push(mesh);
     };
+    const groundY = 0.06 * this.worldScale + 0.09;
 
     match.clickPings.forEach((p) => {
       const t = p.age / 0.45;
@@ -513,14 +529,14 @@ export class WuXing3DRenderer {
       mat._ephemeral = true;
       const m = new THREE.Mesh(this.geoRing, mat);
       m.rotation.x = -Math.PI / 2;
-      m.position.copy(this.g2w(p.x, p.y, 0.14));
-      m.scale.setScalar(0.24 + t * 0.55);
+      m.position.copy(this.g2w(p.x, p.y, groundY));
+      m.scale.setScalar(0.28 + t * 0.65);
       addVfx(m);
     });
 
     match.zones.forEach((z) => {
-      const r3 = Math.max(0.42, z.r / 100.0);
-      const pos = this.g2w(z.x, z.y, 0.14);
+      const r3 = Math.max(0.45, z.r / 100.0);
+      const pos = this.g2w(z.x, z.y, groundY);
       const hexStr = z.col || "#ef4444";
       if (z.kind === "SLASH") {
         const a = Math.max(0, 1 - z.age / z.dur);
@@ -528,7 +544,7 @@ export class WuXing3DRenderer {
         mat._ephemeral = true;
         const m = new THREE.Mesh(this.geoRing, mat);
         m.rotation.x = -Math.PI / 2;
-        m.position.set(pos.x, 0.78, pos.z);
+        m.position.set(pos.x, groundY + 0.65, pos.z);
         m.scale.setScalar(r3 * (0.8 + (1 - a) * 0.4));
         addVfx(m);
       } else if (z.kind === "LIGHTNING") {
@@ -536,7 +552,7 @@ export class WuXing3DRenderer {
         const mat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: a, blending: THREE.AdditiveBlending, depthWrite: false });
         mat._ephemeral = true;
         const bolt = new THREE.Mesh(this.geoBeam, mat);
-        bolt.position.set(pos.x, 2.2, pos.z);
+        bolt.position.set(pos.x, groundY + 2.2, pos.z);
         bolt.scale.set(2.2, 4.4, 2.2);
         addVfx(bolt);
       } else {
@@ -553,20 +569,20 @@ export class WuXing3DRenderer {
 
     match.towers.forEach((t) => {
       if (!t.alive) return;
-      if (!t.nexus && t.team !== match.player.team && Math.hypot(t.x - match.player.x, t.y - match.player.y) < 580) {
+      if (!t.nexus && t.team !== match.player.team && Math.hypot(t.x - match.player.x, t.y - match.player.y) < 620) {
         const danger = t.target === match.player;
         const gridTex = this._getPixelAoETexture(danger ? "#ef4444" : "#fb923c");
         const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: danger ? 0.85 : 0.45, side: THREE.DoubleSide, depthWrite: false });
         mat._ephemeral = true;
         const ring = new THREE.Mesh(this.geoPlane, mat);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.copy(this.g2w(t.x, t.y, 0.13));
+        ring.position.copy(this.g2w(t.x, t.y, groundY));
         ring.scale.set(8.6, 8.6, 1);
         addVfx(ring);
       }
       if (t.target && t.target.alive) {
-        const start = this.g2w(t.x, t.y, 2.25);
-        const end = this.g2w(t.target.x, t.target.y, 0.85);
+        const start = this.g2w(t.x, t.y, groundY + 3.65);
+        const end = this.g2w(t.target.x, t.target.y, groundY + 0.85);
         const diff = new THREE.Vector3().subVectors(end, start);
         const len = diff.length();
         const mat = new THREE.MeshBasicMaterial({ color: t.team === 0 ? 0x38bdf8 : 0xf87171, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -580,7 +596,7 @@ export class WuXing3DRenderer {
     });
 
     match.projectiles.forEach((p) => {
-      const pos = this.g2w(p.x, p.y, 0.92);
+      const pos = this.g2w(p.x, p.y, groundY + 0.82);
       const rad = Math.min(0.34, Math.max(0.16, p.r / 115.0));
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.col || "#60a5fa"), transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending });
       mat._ephemeral = true;
@@ -592,7 +608,7 @@ export class WuXing3DRenderer {
 
     match.particles.forEach((pt) => {
       const a = Math.max(0, 1 - pt.age / pt.dur);
-      const pos = this.g2w(pt.x, pt.y, 0.7 + (1 - a) * 0.95);
+      const pos = this.g2w(pt.x, pt.y, groundY + 0.65 + (1 - a) * 0.95);
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(pt.col || "#fde047"), transparent: true, opacity: a, blending: THREE.AdditiveBlending });
       mat._ephemeral = true;
       const sp = new THREE.Mesh(this.geoSphere, mat);
@@ -650,12 +666,14 @@ export class WuXing3DRenderer {
       const entry = this._getOrCreateUnitRig(u);
       entry.container.visible = true;
 
-      let elev = 0.06;
+      let elev = 0.06 * this.worldScale;
       if (this.mode === "THREE_LANE") {
         const wx = u.x / 100.0 - this.mapHalfW;
         const wz = u.y / 100.0 - this.mapHalfH;
         const dRiv = Math.abs(wx - wz) / Math.SQRT2;
-        if (dRiv < 2.2 && Math.hypot(wx, wz) > 2.6) elev = -0.22;
+        if (dRiv < 2.2 * this.worldScale && Math.hypot(wx, wz) > 2.6 * this.worldScale) {
+          elev = -0.22 * this.worldScale;
+        }
       }
       entry.container.position.copy(this.g2w(u.x, u.y, elev));
       animate3DRig(entry.rig, u, tSec);
@@ -676,42 +694,36 @@ export class WuXing3DRenderer {
     this._syncVfx(match);
 
     // 6. TWO-PASS PIXELATION + 1PX GLSL OUTLINE RENDER!
-    // Pass 1A: Full 3D Scene (Arena + 3D Skeletal Units + VFX + Shadows) -> rtScene
     this.renderer.setRenderTarget(this.rtScene);
     this.renderer.setClearAlpha(1.0);
     this.renderer.render(this.scene, this.camera);
 
-    // Pass 1B: Crisp 3D Skeletal Character & Turret Silhouette Mask + Depth -> rtUnit
-    if (this.pixelSize >= 2) {
-      const savedBg = this.scene.background;
-      const savedFog = this.scene.fog;
-      this.scene.background = null;
-      this.scene.fog = null;
-      this.mapGroup.visible = false;
-      this.vfxGroup.visible = false;
-      // Hide flat ground rings/shadows during silhouette mask pass so only 3D character bodies get outlined!
-      for (const entry of this.unitRigs.values()) {
-        entry.shadowMesh.visible = false;
-        if (entry.ringMesh) entry.ringMesh.visible = false;
-      }
-
-      this.renderer.setRenderTarget(this.rtUnit);
-      this.renderer.setClearColor(0x000000, 0.0);
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
-
-      // Restore scene state cleanly
-      this.scene.background = savedBg;
-      this.scene.fog = savedFog;
-      this.mapGroup.visible = true;
-      this.vfxGroup.visible = true;
-      for (const entry of this.unitRigs.values()) {
-        entry.shadowMesh.visible = true;
-        if (entry.ringMesh) entry.ringMesh.visible = true;
-      }
+    const savedBg = this.scene.background;
+    const savedFog = this.scene.fog;
+    this.scene.background = null;
+    this.scene.fog = null;
+    this.mapGroup.visible = false;
+    this.vfxGroup.visible = false;
+    for (const entry of this.unitRigs.values()) {
+      entry.shadowMesh.visible = false;
+      if (entry.ringMesh) entry.ringMesh.visible = false;
     }
 
-    // Pass 2: Full-Screen NearestFilter Pixelation + 1px Dark Outline Composite -> Screen!
+    this.renderer.setRenderTarget(this.rtUnit);
+    this.renderer.setClearColor(0x000000, 0.0);
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+
+    this.scene.background = savedBg;
+    this.scene.fog = savedFog;
+    this.mapGroup.visible = true;
+    this.vfxGroup.visible = true;
+    for (const entry of this.unitRigs.values()) {
+      entry.shadowMesh.visible = true;
+      if (entry.ringMesh) entry.ringMesh.visible = true;
+    }
+
+    // Pass 2: Full-Screen NearestFilter Composite + 1px Dark Outline!
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.postCamera);
   }

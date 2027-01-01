@@ -623,12 +623,15 @@ export class WuXing3DRenderer {
 
     const tSec = match.elapsed || 0;
 
-    // 1. Update LoL ~50° Pitch 3D Camera (showcases rich 3D skeletal depth & faces!)
+    // 1. Update LoL ~48° Pitch 3D Camera (ARAM uses +36° yaw so bridge flows Bottom-Left -> Top-Right!)
+    this.cameraYawRad = this.mode === "ARAM" ? THREE.MathUtils.degToRad(36) : 0;
     const target = this.g2w(match.camX, match.camY, 0.35);
     const pitchRad = THREE.MathUtils.degToRad(48);
     const camY = Math.sin(pitchRad) * this.camDist;
-    const camBackZ = Math.cos(pitchRad) * this.camDist;
-    this.camera.position.set(target.x, camY, target.z + camBackZ);
+    const camBack = Math.cos(pitchRad) * this.camDist;
+    const offX = -Math.sin(this.cameraYawRad) * camBack;
+    const offZ = Math.cos(this.cameraYawRad) * camBack;
+    this.camera.position.set(target.x + offX, camY, target.z + offZ);
     this.camera.lookAt(target);
 
     this.sunLight.position.set(target.x + 12, 22, target.z + 14);

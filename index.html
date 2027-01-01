@@ -599,12 +599,58 @@
     .shop-item .it-cta.warn { color: #fbbf24; }
     .shop-item .it-cta.no { color: #f87171; }
 
-    /* Victory / Defeat Modal */
+    /* Victory / Defeat Full 5v5 Post-Match Report Modal */
     #end-modal {
-      display: none; position: fixed; inset: 0; background: rgba(5, 9, 16, 0.88);
-      z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center;
+      display: none; position: fixed; inset: 0; background: rgba(4, 8, 15, 0.92);
+      z-index: 40; align-items: center; justify-content: center; padding: 10px;
     }
-    #end-title { font-size: clamp(32px, 6vw, 48px); font-weight: 900; text-shadow: 0 4px 18px rgba(0,0,0,0.9); }
+    .end-box {
+      width: min(920px, 97vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px;
+      background: linear-gradient(180deg, #0c1726, #070e18);
+      border: 2px solid var(--gold); border-radius: 14px; padding: 14px;
+      box-shadow: 0 0 42px rgba(0,0,0,0.92);
+    }
+    .end-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 8px; border-bottom: 1px solid rgba(200,155,60,0.35);
+    }
+    #end-title { font-size: clamp(22px, 4vw, 34px); font-weight: 900; text-shadow: 0 3px 14px rgba(0,0,0,0.9); }
+    #end-summary { font-size: 13px; color: #cbd5e1; font-weight: 700; }
+    .end-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .end-team-block {
+      flex-shrink: 0;
+      border-radius: 10px; overflow: hidden; border: 1px solid rgba(200,155,60,0.32);
+      background: rgba(255,255,255,0.025);
+    }
+    .end-team-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 10px; font-size: 12px; font-weight: 900;
+    }
+    .end-team-hdr.blue { background: linear-gradient(90deg, rgba(14,165,233,0.32), rgba(14,165,233,0.08)); color: #7dd3fc; }
+    .end-team-hdr.red  { background: linear-gradient(90deg, rgba(244,63,94,0.32), rgba(244,63,94,0.08)); color: #fda4af; }
+    .end-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .end-table th {
+      text-align: left; padding: 5px 7px; color: var(--muted); font-weight: 700;
+      border-bottom: 1px solid rgba(148,163,184,0.18); white-space: nowrap;
+    }
+    .end-table td {
+      padding: 6px 7px; border-bottom: 1px solid rgba(148,163,184,0.10); vertical-align: middle;
+    }
+    .end-table tr.is-player { background: rgba(200, 155, 60, 0.16); }
+    .end-hero-cell { display: flex; align-items: center; gap: 7px; min-width: 128px; }
+    .end-hero-cell img { width: 32px; height: 32px; border-radius: 6px; border: 1.5px solid var(--gold); image-rendering: pixelated; flex-shrink: 0; }
+    .end-items-cell { display: flex; flex-wrap: wrap; gap: 3px; max-width: 240px; }
+    .end-it-pill {
+      padding: 1px 5px; border-radius: 4px; font-size: 9px; font-weight: 700;
+      background: rgba(30, 58, 95, 0.72); border: 1px solid rgba(200,155,60,0.45); color: #fef08a; white-space: nowrap;
+    }
+    .end-mvp { background: #eab308; color: #09121c; border-radius: 4px; padding: 0 4px; font-size: 9px; font-weight: 900; margin-left: 3px; }
+    .end-svp { background: #8b5cf6; color: #fff; border-radius: 4px; padding: 0 4px; font-size: 9px; font-weight: 900; margin-left: 3px; }
+    .end-me  { background: #0ea5e9; color: #fff; border-radius: 4px; padding: 0 4px; font-size: 9px; font-weight: 900; margin-left: 3px; }
+    .end-foot { display: flex; justify-content: center; gap: 10px; padding-top: 4px; }
   </style>
 </head>
 <body>
@@ -698,6 +744,7 @@
     </div>
     <div id="menu-drawer" class="hud-drawer">
       <button id="btn-open-info-menu">📖 技能與裝備詳情</button>
+      <button id="btn-open-scoreboard">📊 5v5 雙方戰況板</button>
       <button id="btn-pixel-scale" title="切換 3D 骨架像素細緻度">🎨 畫質: 精細像素</button>
       <button id="btn-toggle-ctrl">⌨️ 切換鍵鼠/手機介面</button>
       <button id="btn-exit">🏠 返回選角大廳</button>
@@ -821,11 +868,19 @@
   </div>
 </div>
 
-<!-- ==================== END MODAL ==================== -->
+<!-- ==================== END MODAL (FULL 5v5 POST-MATCH REPORT) ==================== -->
 <div id="end-modal">
-  <div id="end-title">🏆 勝利 VICTORY！</div>
-  <div id="end-stats" style="font-size:16px;color:#e2e8f0;"></div>
-  <button class="start-btn" onclick="window.gameApi.returnToLobby()">返回選角大廳再來一局</button>
+  <div class="end-box">
+    <div class="end-head">
+      <div id="end-title">🏆 勝利 VICTORY！</div>
+      <div id="end-summary"></div>
+    </div>
+    <div class="end-scroll" id="end-teams"></div>
+    <div class="end-foot">
+      <button id="btn-close-end-modal" style="display:none;padding:8px 20px;">關閉戰況板</button>
+      <button id="btn-end-to-lobby" class="start-btn" onclick="window.gameApi.returnToLobby()">返回選角大廳再來一局</button>
+    </div>
+  </div>
 </div>
 
 <script type="module" src="web_demo/game.js"></script>

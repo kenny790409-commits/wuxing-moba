@@ -308,6 +308,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function screenDirToWorld(sx, sy) {
+    const yaw = (renderer3d && renderer3d.ready && !renderer3d.failed) ? (renderer3d.cameraYawRad || 0) : 0;
+    if (!yaw) return { x: sx, y: sy };
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return { x: sx * c - sy * s, y: sx * s + sy * c };
+  }
 
   function buildMapConfig(mode) {
     if (mode === "ARAM") {
@@ -391,14 +397,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       kind: "HERO", slot, team, heroId, data, isPlayer, isAI: !isPlayer, lane,
       x: spawn.x, y: spawn.y, spawnX: spawn.x, spawnY: spawn.y, r: 28,
       fx: team === 0 ? 1 : -1, fy: 0,
-      alive: true, level: isAram ? 3 : 1, xp: 0, gold: isAram ? 1400 : 500,
-      kills: 0, deaths: 0, assists: 0, cs: 0,
+      alive: true, level: isAram ? 3 : 1, xp: 0, gold: isAram ? 1400 : 500, totalGold: isAram ? 1400 : 500,
+      kills: 0, deaths: 0, assists: 0, cs: 0, dmgToHeroes: 0,
       items: [], cds: [0, 0, 0, 0, 0], smiteCd: 0, atkCd: 0,
       blueBuff: 0, redBuff: 0, baronBuff: 0, drakeStacks: 0,
       shield: 0, shieldTimer: 0, status: {},
       moveTarget: null, atkTarget: null, recalling: false, recallTimer: 0, respawnTimer: 0,
       animState: 0, animTimer: 0, animLock: 0, walkBob: 0, hitFlash: 0,
-      aiThink: Math.random() * 0.3, wpIdx: 0,
+      aiThink: Math.random() * 0.3, retreatTimer: 0, wpIdx: 0,
       maxHp: 600, hp: 600, resMax: 400, res: 400, ad: 60, ap: 0, armor: 30, mr: 30, ms: 340,
       atkRange: data.stats.attack_range, atkSpeed: data.stats.attack_speed,
       crit: 0, lifesteal: 0, armorPen: 0, magicPen: 0, cdr: 0, hpRegen: 3.5, mpRegen: 6.5,
@@ -497,6 +503,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     if (u.kind === "JUNGLE" && attacker && attacker.alive) u.aggroTarget = attacker;
 
     if (u.kind === "HERO" && attacker && attacker.kind === "HERO") {
+      attacker.dmgToHeroes += dmg;
       match.towers.forEach((t) => {
         if (t.alive && !t.nexus && t.team === u.team && dist(t, attacker) <= 430) { t.aggroHero = attacker; t.aggroTimer = 3.0; }
       });
@@ -510,6 +517,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     spawnParticles(u.x, u.y - 16, col, dmg >= 90 ? 10 : 4, 130);
     if (u.hp <= 0) handleUnitDeath(u, attacker);
     return dmg;
+  }
+
+  function grantGold(h, amt) {
+    if (!h || amt <= 0) return;
+    h.gold += amt;
+    h.totalGold = (h.totalGold || 0) + amt;
   }
 
   function healUnit(u, amt) {
@@ -541,32 +554,32 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
     if (u.kind === "MINION") {
       if (killer && killer.kind === "HERO") {
-        killer.gold += u.gold; killer.cs++;
+        grantGold(killer, u.gold); killer.cs++;
         if (killer.isPlayer) addFloatText(u.x, u.y - 14, `+${u.gold}G`, "#facc15");
       }
       match.heroes.forEach((h) => { if (h.alive && h.team !== u.team && dist(h, u) <= 680) gainXp(h, u.xp); });
     } else if (u.kind === "JUNGLE") {
       u.campRef.timer = u.campRef.respawn;
       if (killer && killer.kind === "HERO") {
-        killer.gold += u.gold; gainXp(killer, u.xp); killer.cs += 4;
+        grantGold(killer, u.gold); gainXp(killer, u.xp); killer.cs += 4;
         if (u.monsterKind === "BLUE_BUFF") { killer.blueBuff = 110; recalcHeroStats(killer, false); showBanner(`🐯 ${killer.data.cn_name} 獲得藍 Buff！`); }
         else if (u.monsterKind === "RED_BUFF") { killer.redBuff = 110; showBanner(`🔥 ${killer.data.cn_name} 獲得紅 Buff！`); }
         else if (u.monsterKind === "DRAKE") {
-          match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.drakeStacks++; a.gold += 200; recalcHeroStats(a, false); });
+          match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.drakeStacks++; grantGold(a, 200); recalcHeroStats(a, false); });
           showBanner(`🐉 ${killer.team === 0 ? "藍方" : "紅方"} 擊殺五行靈龍！全隊龍魂 +1！`);
         } else if (u.monsterKind === "BARON") {
-          match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.baronBuff = 150; a.gold += 300; recalcHeroStats(a, false); });
+          match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.baronBuff = 150; grantGold(a, 300); recalcHeroStats(a, false); });
           showBanner(`👑 ${killer.team === 0 ? "藍方" : "紅方"} 擊殺鴻蒙巴龍聖獸！全隊獲得史詩強化！`);
         }
       }
     } else if (u.kind === "HERO") {
       u.deaths++; u.respawnTimer = clamp((6 + u.level * 1.3) * (match.cfg.mode === "ARAM" ? 0.72 : 1), 5, 28);
-      u.recalling = false; u.moveTarget = null; u.atkTarget = null;
+      u.recalling = false; u.moveTarget = null; u.atkTarget = null; u.retreatTimer = 0;
       if (u.team === 1) match.blueKills++; else match.redKills++;
       const kName = killer?.kind === "HERO" ? killer.data.cn_name : (killer?.kind === "JUNGLE" ? killer.name : "防禦塔");
-      if (killer?.kind === "HERO") { killer.kills++; killer.gold += 300; gainXp(killer, 160); }
+      if (killer?.kind === "HERO") { killer.kills++; grantGold(killer, 300); gainXp(killer, 160); }
       match.heroes.forEach((h) => {
-        if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) { h.assists++; h.gold += 150; gainXp(h, 90); }
+        if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) { h.assists++; grantGold(h, 150); gainXp(h, 90); }
       });
       showBanner(`⚔️ ${kName} 擊殺了 ${u.data.cn_name}！`);
       playTone(320, 0.2, 0.08);
@@ -574,14 +587,9 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       spawnParticles(u.x, u.y - 30, "#facc15", 32, 260);
       if (u.nexus) {
         match.running = false;
-        const win = u.team === 1;
-        document.getElementById("end-title").textContent = win ? "🏆 勝利 VICTORY！" : "💔 敗北 DEFEAT";
-        document.getElementById("end-title").style.color = win ? "#fde047" : "#f87171";
-        const p = match.player;
-        document.getElementById("end-stats").textContent = `你的英雄：${p.data.cn_name} | 戰績 ${p.kills}/${p.deaths}/${p.assists} | 補刀 ${p.cs} | 團隊比數 藍 ${match.blueKills} : ${match.redKills} 紅`;
-        document.getElementById("end-modal").style.display = "flex";
+        showEndMatchReport(u.team === 1);
       } else {
-        match.heroes.filter((h) => h.team !== u.team).forEach((h) => { h.gold += 250; });
+        match.heroes.filter((h) => h.team !== u.team).forEach((h) => { grantGold(h, 250); });
         showBanner(`🏯 ${u.name} 已被摧毀！全隊獲得 250 金幣！`);
         playTone(240, 0.28, 0.09);
       }
@@ -920,6 +928,56 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     }
   }
 
+  function getEnemyTowerThreatening(team, x, y, pad = 55) {
+    return match.towers.find((t) => t.alive && !t.nexus && t.team !== team && Math.hypot(t.x - x, t.y - y) <= 430 + pad) || null;
+  }
+
+  function hasMinionTankAtTower(team, t) {
+    if (!t || !t.alive) return false;
+    let cnt = 0;
+    for (const m of match.minions) {
+      if (m.alive && m.team === team && dist(m, t) <= 430) cnt++;
+      if (cnt >= 2) return true;
+    }
+    return false;
+  }
+
+  function moveTowardsSafePoint(h, sx, sy, stepMax = 300) {
+    h.atkTarget = null;
+    const dx = sx - h.x, dy = sy - h.y, dl = Math.hypot(dx, dy);
+    if (dl <= 75) {
+      h.moveTarget = null;
+      return true; // arrived at safe point
+    }
+    const step = Math.min(dl, stepMax);
+    h.moveTarget = {
+      x: clamp(h.x + (dx / dl) * step, match.cfg.minX, match.cfg.maxX),
+      y: clamp(h.y + (dy / dl) * step, match.cfg.minY, match.cfg.maxY),
+    };
+    return false;
+  }
+
+  function getSafeFallbackPoint(h) {
+    if (match.cfg.mode === "ARAM") {
+      // ARAM fountain does NOT heal: fall back behind frontmost living allied tower (never pace at spawn!)
+      let frontAlly = null, bestDist = -1;
+      for (const t of match.towers) {
+        if (t.alive && t.team === h.team) {
+          const dSpawn = Math.hypot(t.x - h.spawnX, t.y - h.spawnY);
+          if (dSpawn > bestDist) { bestDist = dSpawn; frontAlly = t; }
+        }
+      }
+      if (frontAlly) {
+        const dx = h.spawnX - frontAlly.x, dy = h.spawnY - frontAlly.y, dl = Math.hypot(dx, dy) || 1;
+        return {
+          x: clamp(frontAlly.x + (dx / dl) * 185, match.cfg.minX, match.cfg.maxX),
+          y: clamp(frontAlly.y + (dy / dl) * 185, match.cfg.minY, match.cfg.maxY),
+        };
+      }
+    }
+    return { x: h.spawnX, y: h.spawnY };
+  }
+
   function updateAI(h, dt) {
     const shopR = 420 * (match.cfg.worldScale || 1);
     if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR)) {
@@ -930,34 +988,108 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       }
     }
     if (!h.alive) return;
+    if (h.retreatTimer > 0) h.retreatTimer = Math.max(0, h.retreatTimer - dt);
+
     h.aiThink -= dt;
     if (h.aiThink > 0) return;
     h.aiThink = match.aiInterval;
 
-    const dangerTower = match.towers.find((t) => t.alive && !t.nexus && t.team !== h.team && dist(h, t) < 460 &&
-      (t.target === h || !match.minions.some((m) => m.alive && m.team === h.team && dist(m, t) < 430)));
-    if (dangerTower || h.hp / h.maxHp < 0.27) {
-      h.atkTarget = null;
-      const dx = h.spawnX - h.x, dy = h.spawnY - h.y, dl = Math.hypot(dx, dy) || 1;
-      h.moveTarget = { x: h.x + (dx / dl) * 320, y: h.y + (dy / dl) * 320 };
+    const isAram = match.cfg.mode === "ARAM";
+    const hpRatio = h.hp / h.maxHp;
+
+    // 1. Tower Danger Check: if targeted by an enemy tower OR inside enemy tower without >=2 allied minions, disengage cleanly!
+    const myThreatTower = match.towers.find((t) => t.alive && !t.nexus && t.team !== h.team && dist(h, t) < 485 &&
+      (t.target === h || !hasMinionTankAtTower(h.team, t)));
+    if (myThreatTower) {
+      h.retreatTimer = Math.max(h.retreatTimer, 1.5);
+    }
+    if (h.retreatTimer > 0) {
+      const safe = getSafeFallbackPoint(h);
+      moveTowardsSafePoint(h, safe.x, safe.y, 340);
       return;
     }
 
-    const enemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 650, false);
-    if (enemies.length) {
-      enemies.sort((a, b) => ((b.kind === "HERO" ? 300 : 0) - dist(h, b)) - ((a.kind === "HERO" ? 300 : 0) - dist(h, a)));
-      const tgt = enemies[0], d = dist(h, tgt);
+    // 2. Low-HP Survival Logic (3-Lane recalls/heals in fountain; ARAM seeks Shrine or plays behind frontmost ally tower!)
+    if (!isAram) {
+      const fountainR = 250 * (match.cfg.worldScale || 1);
+      if (Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < fountainR && hpRatio < 0.88) {
+        h.atkTarget = null; h.moveTarget = null;
+        return;
+      }
+      if (hpRatio < 0.28) {
+        const nearbyEnemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 580, false);
+        if (!nearbyEnemies.length && Math.hypot(h.x - h.spawnX, h.y - h.spawnY) > 900) {
+          if (!h.recalling) { h.recalling = true; h.recallTimer = 4; h.moveTarget = null; h.atkTarget = null; }
+          return;
+        }
+        moveTowardsSafePoint(h, h.spawnX, h.spawnY, 320);
+        return;
+      }
+    } else if (hpRatio < 0.26) {
+      // ARAM: grab active healing Shrine if safe, otherwise hold behind frontmost allied tower (NEVER pace at spawn!)
+      const shrine = match.zones.find((z) => z.kind === "SHRINE" && dist(h, z) < 1100 && !getEnemyTowerThreatening(h.team, z.x, z.y, 60));
+      if (shrine) {
+        moveTowardsSafePoint(h, shrine.x, shrine.y, 320);
+        return;
+      }
+      const safe = getSafeFallbackPoint(h);
+      const arrived = moveTowardsSafePoint(h, safe.x, safe.y, 280);
+      if (!arrived) return;
+      // If safely behind ally tower, allow long-range poke only (no chasing!)
+      const pokeTarget = getEnemyUnitsInRadius(h.team, h.x, h.y, Math.max(h.atkRange, 480), false)
+        .find((u) => !getEnemyTowerThreatening(h.team, u.x, u.y, 55));
+      if (pokeTarget) {
+        castSkill(h, 1, pokeTarget.x, pokeTarget.y);
+        if (dist(h, pokeTarget) <= h.atkRange) h.atkTarget = pokeTarget;
+      }
+      return;
+    }
+
+    // 3. Tower-Safe Target Acquisition (Never dive full-HP enemies hiding under their turret!)
+    const rawEnemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 660, false);
+    const safeEnemies = rawEnemies.filter((u) => {
+      const et = getEnemyTowerThreatening(h.team, u.x, u.y, 55);
+      if (u.kind === "HERO" && et) {
+        // Only dive an enemy hero under tower if guaranteed lethal finish & healthy!
+        const lethalFinish = (u.hp <= 190 + h.ad * 1.5) && hpRatio >= 0.65 && et.target !== h;
+        return lethalFinish;
+      }
+      if (u.kind === "TOWER" || u.kind === "NEXUS") {
+        return hasMinionTankAtTower(h.team, u) && u.target !== h;
+      }
+      if (u.kind === "MINION" && et) {
+        const canHitOutside = h.data.range_type === "RANGED" && dist(h, et) > 480;
+        return hasMinionTankAtTower(h.team, et) || canHitOutside;
+      }
+      return true;
+    });
+
+    if (safeEnemies.length) {
+      safeEnemies.sort((a, b) => {
+        const sa = (a.kind === "HERO" ? 260 + (1 - a.hp / a.maxHp) * 260 : (a.kind === "TOWER" ? 190 : 120)) - dist(h, a) * 0.55;
+        const sb = (b.kind === "HERO" ? 260 + (1 - b.hp / b.maxHp) * 260 : (b.kind === "TOWER" ? 190 : 120)) - dist(h, b) * 0.55;
+        return sb - sa;
+      });
+      const tgt = safeEnemies[0], d = dist(h, tgt);
+      const tgtUnderTower = !!getEnemyTowerThreatening(h.team, tgt.x, tgt.y, 60);
       const order = tgt.kind === "HERO" ? [4, 3, 2, 1] : [1, 2];
-      for (const idx of order) if (castSkill(h, idx, tgt.x, tgt.y)) break;
-      if (h.data.range_type === "RANGED" && tgt.kind === "HERO" && d < h.atkRange * 0.5) {
+      for (const idx of order) {
+        const sk = h.data.skills[idx];
+        // Never dash straight into an enemy turret!
+        if ((sk.pattern === "dash" || sk.pattern === "dash_target") && tgtUnderTower) continue;
+        if (castSkill(h, idx, tgt.x, tgt.y)) break;
+      }
+      if (h.data.range_type === "RANGED" && tgt.kind === "HERO" && d < h.atkRange * 0.52) {
         const dx = h.x - tgt.x, dy = h.y - tgt.y, dl = Math.hypot(dx, dy) || 1;
         h.atkTarget = null;
         h.moveTarget = { x: clamp(h.x + (dx / dl) * 160, match.cfg.minX, match.cfg.maxX), y: clamp(h.y + (dy / dl) * 160, match.cfg.minY, match.cfg.maxY) };
-      } else h.atkTarget = tgt;
+      } else {
+        h.atkTarget = tgt;
+      }
       return;
     }
 
-    if (h.lane === "JUNGLE" && match.cfg.mode === "THREE_LANE") {
+    if (h.lane === "JUNGLE" && !isAram) {
       // Never solo-suicide into Baron or under-leveled Drake!
       let bestJm = null, bestD = 2200;
       match.monsters.forEach((jm) => {
@@ -979,9 +1111,19 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       }
     }
 
+    // 4. Wave-Aware Lane March (Hold safely outside untanked enemy turrets waiting for allied minions!)
     const wps = h.team === 0 ? match.cfg.blueWps[h.lane] : match.cfg.redWps[h.lane];
     while (h.wpIdx < wps.length - 1 && dist(h, wps[h.wpIdx]) < 130) h.wpIdx++;
-    h.atkTarget = null; h.moveTarget = wps[h.wpIdx];
+    const nextWp = wps[h.wpIdx];
+    const blockingTower = getEnemyTowerThreatening(h.team, h.x, h.y, 175) || getEnemyTowerThreatening(h.team, nextWp.x, nextWp.y, 50);
+    if (blockingTower && !hasMinionTankAtTower(h.team, blockingTower)) {
+      const dx = h.spawnX - blockingTower.x, dy = h.spawnY - blockingTower.y, dl = Math.hypot(dx, dy) || 1;
+      const holdX = clamp(blockingTower.x + (dx / dl) * 585, match.cfg.minX, match.cfg.maxX);
+      const holdY = clamp(blockingTower.y + (dy / dl) * 585, match.cfg.minY, match.cfg.maxY);
+      moveTowardsSafePoint(h, holdX, holdY, 260);
+      return;
+    }
+    h.atkTarget = null; h.moveTarget = nextWp;
   }
 
   function acquireMobileAttackTarget(p, mode) {
@@ -1022,7 +1164,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     if (match.goldTick >= 1) {
       match.goldTick -= 1;
       const gps = match.cfg.mode === "ARAM" ? 6 : 3, xps = match.cfg.mode === "ARAM" ? 14 : 5;
-      match.heroes.forEach((h) => { h.gold += gps; if (h.alive) gainXp(h, xps); });
+      match.heroes.forEach((h) => { grantGold(h, gps); if (h.alive) gainXp(h, xps); });
     }
 
     match.waveTimer -= dt;
@@ -1101,11 +1243,16 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       let moved = false, vx = 0, vy = 0;
 
       if (h.isPlayer) {
-        if (keysDown.has("ArrowUp")) vy -= 1;
-        if (keysDown.has("ArrowDown")) vy += 1;
-        if (keysDown.has("ArrowLeft")) vx -= 1;
-        if (keysDown.has("ArrowRight")) vx += 1;
-        if (Math.hypot(joyVec.x, joyVec.y) > 0.12) { vx = joyVec.x; vy = joyVec.y; }
+        let sx = 0, sy = 0;
+        if (keysDown.has("ArrowUp")) sy -= 1;
+        if (keysDown.has("ArrowDown")) sy += 1;
+        if (keysDown.has("ArrowLeft")) sx -= 1;
+        if (keysDown.has("ArrowRight")) sx += 1;
+        if (Math.hypot(joyVec.x, joyVec.y) > 0.12) { sx = joyVec.x; sy = joyVec.y; }
+        if (Math.abs(sx) > 0.05 || Math.abs(sy) > 0.05) {
+          const wd = screenDirToWorld(sx, sy);
+          vx = wd.x; vy = wd.y;
+        }
         // Hold-to-Auto-Attack in Mobile Mode (works smoothly even between joystick moves!)
         if (mobileAtkMode && (!h.atkTarget || !h.atkTarget.alive || dist(h, h.atkTarget) > h.atkRange + 340)) {
           const t = acquireMobileAttackTarget(h, mobileAtkMode);
@@ -1781,12 +1928,22 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function renderMinimap() {
     const c = match.cfg, mw = 176, mh = 176;
+    const isAram = c.mode === "ARAM";
+    mctx.fillStyle = isAram ? "#07101f" : "#0b131d";
+    mctx.fillRect(0, 0, mw, mh);
+
+    mctx.save();
+    if (isAram) {
+      mctx.translate(mw / 2, mh / 2);
+      mctx.rotate(-36 * Math.PI / 180);
+      mctx.scale(0.88, 0.88);
+      mctx.translate(-mw / 2, -mh / 2);
+    }
+
     const mapImg = MAP_IMAGES[c.mode];
     if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
       mctx.drawImage(mapImg, 0, 0, mw, mh);
       mctx.fillStyle = "rgba(4, 10, 18, 0.25)"; mctx.fillRect(0, 0, mw, mh);
-    } else {
-      mctx.fillStyle = "#0b131d"; mctx.fillRect(0, 0, mw, mh);
     }
     const sx = mw / c.w, sy = mh / c.h;
 
@@ -1820,6 +1977,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       mctx.strokeStyle = p.col; mctx.lineWidth = 2;
       mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 4 + ((p.age * 16) % 10), 0, Math.PI * 2); mctx.stroke();
     });
+    mctx.restore();
   }
 
   function updateHud() {
@@ -2158,6 +2316,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     else if (e.code === "KeyZ") window.gameApi.ping("MISSING", aim.x, aim.y);
     else if (e.code === "KeyC") window.gameApi.ping("OMW", aim.x, aim.y);
     else if (e.code === "Space") { match.camX = p.x; match.camY = p.y; }
+    else if (e.code === "Tab") {
+      e.preventDefault();
+      const em = document.getElementById("end-modal");
+      if (em.style.display === "flex" && match.running) em.style.display = "none";
+      else showEndMatchReport(match.blueKills >= match.redKills, true);
+    }
   });
   window.addEventListener("keyup", (e) => keysDown.delete(e.code));
 
@@ -2323,8 +2487,9 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       const d = Math.hypot(dx, dy);
       if (d > 16) {
         activeSkillAim.dragged = true;
-        aimPreview.dirX = dx / d;
-        aimPreview.dirY = dy / d;
+        const wd = screenDirToWorld(dx / d, dy / d);
+        aimPreview.dirX = wd.x;
+        aimPreview.dirY = wd.y;
         aimPreview.normMag = clamp(d / 84, 0.35, 1.0);
       }
       const cz = cancelZoneEl.getBoundingClientRect();
@@ -2399,10 +2564,110 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   miniCanvas.addEventListener("click", (e) => {
     if (!match || !match.player.alive) return;
     const r = miniCanvas.getBoundingClientRect();
-    const wx = ((e.clientX - r.left) / r.width) * match.cfg.w;
-    const wy = ((e.clientY - r.top) / r.height) * match.cfg.h;
+    let nx = (e.clientX - r.left) / r.width;
+    let ny = (e.clientY - r.top) / r.height;
+    if (match.cfg.mode === "ARAM") {
+      // Exact inverse of -36° rotation + 0.88 scale around minimap center
+      const dx = (nx - 0.5) / 0.88;
+      const dy = (ny - 0.5) / 0.88;
+      const rad = 36 * Math.PI / 180;
+      const c = Math.cos(rad), s = Math.sin(rad);
+      nx = 0.5 + dx * c - dy * s;
+      ny = 0.5 + dx * s + dy * c;
+    }
+    const wx = nx * match.cfg.w;
+    const wy = ny * match.cfg.h;
     match.player.atkTarget = null;
     match.player.moveTarget = { x: clamp(wx, match.cfg.minX, match.cfg.maxX), y: clamp(wy, match.cfg.minY, match.cfg.maxY) };
+  });
+
+  // ==================== FULL 5v5 SCOREBOARD & POST-MATCH REPORT ====================
+  function showEndMatchReport(blueWon, isLiveBoard = false) {
+    if (!match) return;
+    const mins = String(Math.floor(match.elapsed / 60)).padStart(2, "0");
+    const secs = String(Math.floor(match.elapsed % 60)).padStart(2, "0");
+    const modeName = match.cfg.mode === "ARAM" ? "🌉 ARAM 仙境天橋" : "🗺️ 標準 3 路五行峽谷";
+    const titleEl = document.getElementById("end-title");
+    if (isLiveBoard) {
+      titleEl.textContent = "📊 5v5 雙方即時戰況板";
+      titleEl.style.color = "#7dd3fc";
+    } else {
+      titleEl.textContent = blueWon ? "🏆 勝利 VICTORY！" : "💔 敗北 DEFEAT";
+      titleEl.style.color = blueWon ? "#fde047" : "#f87171";
+    }
+    document.getElementById("end-summary").textContent = `${modeName} ｜ 比賽時間 ${mins}:${secs} ｜ 總擊殺 藍 ${match.blueKills} : ${match.redKills} 紅`;
+
+    const scoreOf = (h) => h.kills * 3 + h.assists * 1.5 - h.deaths * 1.2 + h.dmgToHeroes / 1200 + h.cs * 0.06;
+    const renderTeamTable = (teamIdx, label, cls, isWinner) => {
+      const members = match.heroes.filter((h) => h.team === teamIdx);
+      let topHero = members[0], topScore = -Infinity;
+      members.forEach((h) => { const s = scoreOf(h); if (s > topScore) { topScore = s; topHero = h; } });
+      const teamGold = members.reduce((s, h) => s + Math.round(h.totalGold || h.gold), 0);
+      const teamKills = members.reduce((s, h) => s + h.kills, 0);
+      const teamDmg = members.reduce((s, h) => s + Math.round(h.dmgToHeroes || 0), 0);
+
+      const rows = members.map((h) => {
+        const badges = [
+          h.isPlayer ? `<span class="end-me">你</span>` : "",
+          !isLiveBoard && h === topHero ? (isWinner ? `<span class="end-mvp">👑 MVP</span>` : `<span class="end-svp">⭐ SVP</span>`) : "",
+        ].join("");
+        const itemPills = h.items.length
+          ? h.items.map((it) => `<span class="end-it-pill">${it.cn_name}</span>`).join("")
+          : `<span style="color:var(--muted);font-size:10px;">無裝備</span>`;
+        return `
+          <tr class="${h.isPlayer ? "is-player" : ""}">
+            <td>
+              <div class="end-hero-cell">
+                <img src="${getHeroPortraitDataURL(h.data)}" alt="${h.data.cn_name}" />
+                <div>
+                  <div style="font-weight:800;color:var(--gold-hi);">${h.data.cn_name}${badges}</div>
+                  <div style="font-size:9px;color:var(--muted);">${h.data.role_cn}・Lv.${h.level}</div>
+                </div>
+              </div>
+            </td>
+            <td style="font-weight:800;white-space:nowrap;">${h.kills} / <span style="color:#fda4af;">${h.deaths}</span> / ${h.assists}</td>
+            <td>${h.cs}</td>
+            <td style="color:#7dd3fc;font-weight:700;">${Math.round(h.dmgToHeroes || 0).toLocaleString()}</td>
+            <td style="color:#facc15;font-weight:700;">${Math.round(h.totalGold || h.gold).toLocaleString()}G</td>
+            <td><div class="end-items-cell">${itemPills}</div></td>
+          </tr>
+        `;
+      }).join("");
+
+      const statusTag = isLiveBoard ? "" : `（${isWinner ? "勝方" : "敗方"}）`;
+      return `
+        <div class="end-team-block">
+          <div class="end-team-hdr ${cls}">
+            <span>${label}${statusTag}</span>
+            <span>擊殺 ${teamKills} ｜ 總傷害 ${teamDmg.toLocaleString()} ｜ 總經濟 ${teamGold.toLocaleString()}G</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="end-table">
+              <thead><tr><th>英雄</th><th>K/D/A</th><th>補刀</th><th>英雄傷害</th><th>總經濟</th><th>最終出裝</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    };
+
+    document.getElementById("end-teams").innerHTML =
+      renderTeamTable(0, "🔵 藍方隊伍 (我方 5 人)", "blue", blueWon) +
+      renderTeamTable(1, "🔴 紅方隊伍 (敵方 5 人)", "red", !blueWon);
+    const closeBtn = document.getElementById("btn-close-end-modal");
+    const lobbyBtn = document.getElementById("btn-end-to-lobby");
+    if (closeBtn) closeBtn.style.display = isLiveBoard ? "inline-block" : "none";
+    if (lobbyBtn) lobbyBtn.style.display = isLiveBoard ? "none" : "inline-block";
+    document.getElementById("end-modal").style.display = "flex";
+  }
+
+  document.getElementById("btn-open-scoreboard")?.addEventListener("click", () => {
+    menuDrawer.classList.remove("open");
+    pingDrawer.classList.remove("open");
+    showEndMatchReport(match ? match.blueKills >= match.redKills : true, true);
+  });
+  document.getElementById("btn-close-end-modal")?.addEventListener("click", () => {
+    document.getElementById("end-modal").style.display = "none";
   });
 
   window.gameApi = {
@@ -2424,11 +2689,13 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       playTone(587, 0.15, 0.07);
       showBanner(`📢 你：${txt}`);
     },
+    showMatchReport(blueWon = true) { showEndMatchReport(blueWon, false); },
     returnToLobby() {
       if (rafId) cancelAnimationFrame(rafId);
       match = null;
       document.getElementById("end-modal").style.display = "none";
       document.getElementById("shop-modal").style.display = "none";
+      document.getElementById("info-modal").style.display = "none";
       elGame.style.display = "none";
       elLobby.style.display = "flex";
     },

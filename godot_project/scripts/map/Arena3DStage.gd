@@ -162,7 +162,10 @@ func _update_camera_transform() -> void:
 	if not cam3d:
 		return
 	var pitch := deg_to_rad(camera_pitch_deg)
+	var yaw := deg_to_rad(36.0) if map_mode == "ARAM" else 0.0
 	var cam_y := sin(pitch) * camera_distance
-	var cam_z := cos(pitch) * camera_distance
-	cam3d.position = Vector3(target_pos.x, cam_y, target_pos.z + cam_z)
+	var cam_back := cos(pitch) * camera_distance
+	var off_x := -sin(yaw) * cam_back
+	var off_z := cos(yaw) * cam_back
+	cam3d.position = Vector3(target_pos.x + off_x, cam_y, target_pos.z + off_z)
 	cam3d.look_at(target_pos, Vector3.UP)

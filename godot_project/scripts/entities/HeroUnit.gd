@@ -495,21 +495,51 @@ func can_buy_items() -> bool:
 	return global_position.distance_to(spawn_pos) < 360.0
 
 
+func _collect_owned_components(item_id: String, used_indices: Dictionary) -> Dictionary:
+	var it: Dictionary = HeroDatabase.item_by_id.get(item_id, {})
+	var deps: Array = it.get("builds_from", [])
+	var indices: Array[int] = []
+	var discount := 0
+	for dep_id in deps:
+		var found := -1
+		for i in range(items.size()):
+			if not used_indices.has(i) and items[i].get("id", "") == dep_id:
+				found = i
+				break
+		if found != -1:
+			used_indices[found] = true
+			indices.append(found)
+			discount += int(items[found].get("cost", 0))
+		else:
+			var sub := _collect_owned_components(dep_id, used_indices)
+			for idx in sub["indices"]:
+				indices.append(idx)
+			discount += int(sub["discount"])
+	return {"indices": indices, "discount": discount}
+
+
 func buy_item(item_id: String) -> bool:
-	if items.size() >= 6:
-		return false
 	if not can_buy_items():
 		return false
 	var it: Dictionary = HeroDatabase.item_by_id.get(item_id, {})
 	if it.is_empty():
 		return false
-	var cost := int(it.get("cost", 9999))
-	if gold < cost:
+	var plan := _collect_owned_components(item_id, {})
+	var owned_indices: Array[int] = plan["indices"]
+	if items.size() - owned_indices.size() + 1 > 6:
 		return false
-	gold -= cost
+	var eff_cost := maxi(0, int(it.get("cost", 9999)) - int(plan["discount"]))
+	if gold < eff_cost:
+		return false
+	owned_indices.sort()
+	owned_indices.reverse()
+	for idx in owned_indices:
+		items.remove_at(idx)
+	gold -= eff_cost
 	items.append(it)
 	_recalculate_stats(false)
-	spawn_floating_text("購買 %s" % it.get("cn_name", ""), Color(1.0, 0.88, 0.3))
+	var verb := "合成" if not owned_indices.is_empty() else "購買"
+	spawn_floating_text("%s %s" % [verb, it.get("cn_name", "")], Color(1.0, 0.88, 0.3))
 	return true
 
 

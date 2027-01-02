@@ -23,6 +23,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
   const HERO_BY_ID = new Map(HEROES.map((h) => [h.id, h]));
   const FACTIONS = factionsRes.factions;
   const ITEMS = itemsRes.items;
+  const ITEM_BY_ID = new Map(ITEMS.map((it) => [it.id, it]));
+  const BUILDS_INTO = new Map();
+  ITEMS.forEach((it) => {
+    (it.builds_from || []).forEach((depId) => {
+      if (!BUILDS_INTO.has(depId)) BUILDS_INTO.set(depId, []);
+      if (!BUILDS_INTO.get(depId).includes(it.id)) BUILDS_INTO.get(depId).push(it.id);
+    });
+  });
 
   // Minimap overhead textures (all 200 heroes, minions & bosses now render via crisp procedural pixelRig.js!)
   function loadImg(src) {
@@ -463,7 +471,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     u.status[type] = Math.max(u.status[type] || 0, dur || 1.6);
   }
 
-  function damageUnit(u, raw, dmgType, attacker) {
+  function damageUnit(u, raw, dmgType, attacker, isCrit = false) {
     if (!u.alive || raw <= 0) return 0;
     if (u.status && u.status.invuln > 0) return 0;
 
@@ -512,8 +520,13 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     let rem = dmg;
     if (u.shield > 0) { const abs = Math.min(u.shield, rem); u.shield -= abs; rem -= abs; }
     u.hp = Math.max(0, u.hp - rem);
-    const col = dmgType === "PHYS" ? "#ff7b72" : (dmgType === "MAGIC" ? "#79c0ff" : "#ffffff");
-    if (dmg >= 14) addFloatText(u.x, u.y, `-${Math.round(dmg)}`, col);
+    const col = isCrit ? "#fbbf24" : (dmgType === "PHYS" ? "#ff7b72" : (dmgType === "MAGIC" ? "#79c0ff" : "#ffffff"));
+    if (isCrit) {
+      addFloatText(u.x, u.y - 12, `💥暴擊 -${Math.round(dmg)}!`, "#fde047");
+      spawnParticles(u.x, u.y - 16, "#facc15", 12, 185);
+    } else if (dmg >= 14) {
+      addFloatText(u.x, u.y, `-${Math.round(dmg)}`, col);
+    }
     spawnParticles(u.x, u.y - 16, col, dmg >= 90 ? 10 : 4, 130);
     if (u.hp <= 0) handleUnitDeath(u, attacker);
     return dmg;
@@ -541,8 +554,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     let need = 180 + (h.level - 1) * 95;
     while (h.xp >= need && h.level < 18) {
       h.xp -= need; h.level++; recalcHeroStats(h, false);
-      addFloatText(h.x, h.y, `升級 Lv.${h.level}!`, "#fde047");
-      spawnParticles(h.x, h.y - 10, "#fde047", 14, 180);
+      addFloatText(h.x, h.y, `✨ 升級 Lv.${h.level}!`, "#fde047");
+      spawnParticles(h.x, h.y - 10, "#fde047", 16, 190);
+      match.zones.push({ kind: "LEVELUP", x: h.x, y: h.y, r: 105, age: 0, dur: 1.05, col: "#facc15" });
+      if (h.isPlayer) playTone(780, 0.16, 0.07);
       need = 180 + (h.level - 1) * 95;
     }
   }
@@ -567,9 +582,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         else if (u.monsterKind === "DRAKE") {
           match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.drakeStacks++; grantGold(a, 200); recalcHeroStats(a, false); });
           showBanner(`🐉 ${killer.team === 0 ? "藍方" : "紅方"} 擊殺五行靈龍！全隊龍魂 +1！`);
+          renderer3d?.triggerShake(0.32, 0.28);
         } else if (u.monsterKind === "BARON") {
           match.heroes.filter((h) => h.team === killer.team).forEach((a) => { a.baronBuff = 150; grantGold(a, 300); recalcHeroStats(a, false); });
           showBanner(`👑 ${killer.team === 0 ? "藍方" : "紅方"} 擊殺鴻蒙巴龍聖獸！全隊獲得史詩強化！`);
+          renderer3d?.triggerShake(0.42, 0.34);
         }
       }
     } else if (u.kind === "HERO") {
@@ -581,10 +598,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       match.heroes.forEach((h) => {
         if (h.alive && h.team !== u.team && h !== killer && dist(h, u) <= 750) { h.assists++; grantGold(h, 150); gainXp(h, 90); }
       });
+      if (u.isPlayer || killer?.isPlayer || dist(u, match.player) < 1000) renderer3d?.triggerShake(0.34, 0.25);
       showBanner(`⚔️ ${kName} 擊殺了 ${u.data.cn_name}！`);
       playTone(320, 0.2, 0.08);
     } else if (u.kind === "TOWER" || u.kind === "NEXUS") {
       spawnParticles(u.x, u.y - 30, "#facc15", 32, 260);
+      renderer3d?.triggerShake(0.38, 0.30);
       if (u.nexus) {
         match.running = false;
         showEndMatchReport(u.team === 1);
@@ -761,6 +780,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     h.recalling = false;
     h.animState = 3; h.animTimer = 0; h.animLock = 0.44;
     addFloatText(h.x, h.y - 16, sk.name, "#fde68a");
+    if (idx === 4 && (h.isPlayer || dist(h, match.player) < 950)) renderer3d?.triggerShake(0.26, 0.20);
     if (h.isPlayer) playTone(idx === 4 ? 740 : 520, 0.14, 0.06);
     return true;
   }
@@ -784,19 +804,61 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     return true;
   }
 
+  function getCraftingPlan(h, itemId) {
+    const it = ITEM_BY_ID.get(itemId);
+    if (!it) return null;
+    const used = new Set();
+    const ownedIndices = [];
+    const ownedNames = [];
+    let discount = 0;
+
+    function collect(id) {
+      const node = ITEM_BY_ID.get(id);
+      if (!node || !node.builds_from || !node.builds_from.length) return;
+      for (const depId of node.builds_from) {
+        let found = -1;
+        for (let i = 0; i < h.items.length; i++) {
+          if (!used.has(i) && h.items[i].id === depId) { found = i; break; }
+        }
+        if (found !== -1) {
+          used.add(found);
+          ownedIndices.push(found);
+          ownedNames.push(h.items[found].cn_name);
+          discount += h.items[found].cost;
+        } else {
+          collect(depId);
+        }
+      }
+    }
+    collect(itemId);
+
+    const effectiveCost = Math.max(0, it.cost - discount);
+    const canFit = (h.items.length - ownedIndices.length + 1) <= 6;
+    return { item: it, ownedIndices, ownedNames, discount, effectiveCost, canFit };
+  }
+
   function buyItem(h, itemId) {
-    if (h.items.length >= 6) return false;
+    const plan = getCraftingPlan(h, itemId);
+    if (!plan || !plan.canFit) return false;
     const shopR = 420 * (match.cfg.worldScale || 1);
     const atBase = !h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR;
     if (!atBase) {
       if (h.isPlayer) showBanner("🛒 請回城到基地溫泉附近（或復活期間）購買裝備！");
       return false;
     }
-    const it = ITEMS.find((x) => x.id === itemId);
-    if (!it || h.gold < it.cost) return false;
-    h.gold -= it.cost; h.items.push(it); recalcHeroStats(h, false);
-    addFloatText(h.x, h.y, `購買 ${it.cn_name}`, "#fde047");
-    if (h.isPlayer) { playTone(660, 0.12, 0.06); renderShop(); }
+    if (h.gold < plan.effectiveCost) return false;
+    // Consume owned ingredients (highest index first so splice indices stay valid!)
+    const toRemove = [...plan.ownedIndices].sort((a, b) => b - a);
+    toRemove.forEach((idx) => h.items.splice(idx, 1));
+    h.gold -= plan.effectiveCost;
+    h.items.push(plan.item);
+    recalcHeroStats(h, false);
+    const verb = toRemove.length > 0 ? "⚡ 合成" : "購買";
+    addFloatText(h.x, h.y, `${verb} ${plan.item.cn_name}`, toRemove.length > 0 ? "#4ade80" : "#fde047");
+    if (h.isPlayer) {
+      playTone(toRemove.length > 0 ? 820 : 660, 0.14, 0.07);
+      renderShop();
+    }
     return true;
   }
 
@@ -895,6 +957,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     elGame.style.display = "block";
     renderer3d.resize(window.innerWidth, window.innerHeight);
     renderer3d.loadMatchArena(match);
+    selectedShopItemId = null;
     renderShop();
     showBanner(selectedMode === "ARAM" ? "🌉 仙境天橋 ARAM 開戰！" : "⚔️ 五行峽谷開戰！全軍出擊！");
 
@@ -980,11 +1043,27 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
   function updateAI(h, dt) {
     const shopR = 420 * (match.cfg.worldScale || 1);
-    if (h.items.length < 6 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR)) {
-      if (h.lane === "JUNGLE" && h.items.length === 0 && h.gold >= 450) buyItem(h, "hunter_knife");
-      else {
-        const affordable = ITEMS.filter((it) => it.cost <= h.gold && !(h.items.length > 0 && it.category === "START"));
-        if (affordable.length) { affordable.sort((a, b) => b.cost - a.cost); buyItem(h, affordable[0].id); }
+    if (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR) {
+      if (h.lane === "JUNGLE" && h.items.length === 0 && h.gold >= 450) {
+        buyItem(h, "hunter_knife");
+      } else {
+        const recCats = getRecommendedCategories(h.data.role);
+        const candidates = [];
+        for (const it of ITEMS) {
+          if (h.items.length > 0 && it.category === "START") continue;
+          if (h.lane !== "JUNGLE" && it.category === "JUNGLE") continue;
+          if (h.items.some((own) => own.id === it.id && (it.tier >= 3 || it.category === "BOOTS"))) continue;
+          const plan = getCraftingPlan(h, it.id);
+          if (!plan || !plan.canFit || plan.effectiveCost > h.gold) continue;
+          const recBonus = recCats.includes(it.category) ? 900 : 0;
+          const upgradeBonus = plan.ownedIndices.length > 0 ? (1400 + plan.discount) : 0;
+          const score = it.tier * 600 + it.cost + recBonus + upgradeBonus;
+          candidates.push({ id: it.id, score });
+        }
+        if (candidates.length) {
+          candidates.sort((a, b) => b.score - a.score);
+          buyItem(h, candidates[0].id);
+        }
       }
     }
     if (!h.alive) return;
@@ -1277,16 +1356,17 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
             if (h.atkCd <= 0 && !h.status.stun && !h.status.knockup) {
               h.atkCd = 1 / Math.max(0.25, h.atkSpeed * (h.status.as_buff > 0 ? 1.4 : 1));
               h.animState = 2; h.animTimer = 0; h.animLock = 0.34;
-              const dmg = h.ad * (Math.random() < h.crit ? 1.75 : 1);
+              const isCrit = Math.random() < h.crit;
+              const dmg = h.ad * (isCrit ? 1.75 : 1);
               if (h.data.range_type === "RANGED") {
                 match.projectiles.push({
                   caster: h, team: h.team, x: h.x, y: h.y - 14, target: h.atkTarget, speed: 1120,
-                  r: 12, raw: dmg, dmgType: "PHYS", eff: h.redBuff > 0 ? "burn" : "", ccDur: 2,
-                  col: h.data.visual.accent_color, isAA: true, trail: [],
+                  r: isCrit ? 15 : 12, raw: dmg, dmgType: "PHYS", eff: h.redBuff > 0 ? "burn" : "", ccDur: 2,
+                  col: isCrit ? "#facc15" : h.data.visual.accent_color, isAA: true, isCrit, trail: [],
                 });
               } else {
-                const dealt = damageUnit(h.atkTarget, dmg, "PHYS", h);
-                match.zones.push({ kind: "SLASH", x: h.x, y: h.y - 10, ang: Math.atan2(h.fy, h.fx), r: 68, age: 0, dur: 0.18, col: h.data.visual.accent_color });
+                const dealt = damageUnit(h.atkTarget, dmg, "PHYS", h, isCrit);
+                match.zones.push({ kind: "SLASH", x: h.x, y: h.y - 10, ang: Math.atan2(h.fy, h.fx), r: isCrit ? 84 : 68, age: 0, dur: 0.20, col: isCrit ? "#fde047" : h.data.visual.accent_color });
                 if (h.lifesteal > 0) healUnit(h, dealt * h.lifesteal);
                 if (h.redBuff > 0) { applyStatus(h.atkTarget, "burn", 2.5); applyStatus(h.atkTarget, "slow", 1.5); }
               }
@@ -1462,7 +1542,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         if (!p.target.alive) return false;
         const d = dist(p, p.target);
         if (d <= p.speed * dt + 16) {
-          const dealt = damageUnit(p.target, p.raw, p.dmgType, p.caster);
+          const dealt = damageUnit(p.target, p.raw, p.dmgType, p.caster, !!p.isCrit);
           if (p.eff) applyStatus(p.target, p.eff, p.ccDur || 1.6);
           if (p.isAA && p.caster?.lifesteal > 0) healUnit(p.caster, dealt * p.caster.lifesteal);
           if (p.splashR > 0) {
@@ -1494,6 +1574,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       if (z.kind === "BLAST" && !z.done && z.age >= z.dur) {
         z.done = true;
         spawnParticles(z.x, z.y, z.col, 18, 220);
+        if (z.r >= 155 && dist(z, match.player) < 950) renderer3d?.triggerShake(0.24, 0.18);
         if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r).forEach((u) => { damageUnit(u, z.raw, z.dmgType, z.caster); applyStatus(u, z.eff, z.ccDur || 1.5); });
         if (z.heal > 0) match.heroes.filter((a) => a.alive && a.team === z.team && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal));
       } else if (z.kind === "FIELD" || z.kind === "SHRINE") {
@@ -2013,7 +2094,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     if (mQuickBuy) {
       const shopR = 420 * (match.cfg.worldScale || 1);
       const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
-      const canBuy = atBase && p.items.length < 6 && ITEMS.some((it) => it.cost <= p.gold);
+      const canBuy = atBase && ITEMS.some((it) => {
+        const plan = getCraftingPlan(p, it.id);
+        return plan && plan.canFit && plan.effectiveCost <= p.gold;
+      });
       mQuickBuy.classList.toggle("ready", canBuy);
       mQuickBuy.textContent = canBuy ? `🛒 可買! ${Math.round(p.gold)}G` : `🛒 ${Math.round(p.gold)}G`;
     }
@@ -2153,8 +2237,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     renderHeroInfoModal();
   }
 
-  // ==================== OVERHAULED SHOP MODAL ====================
+  // ==================== OVERHAULED SHOP MODAL (72 ITEMS + 3-TIER RECIPE TREE) ====================
   let shopCategory = "REC";
+  let selectedShopItemId = null;
+  const TIER_LABELS = { 1: "T1 基礎", 2: "T2 進階", 3: "T3 傳說" };
 
   function sellItem(h, slotIdx) {
     if (slotIdx < 0 || slotIdx >= h.items.length) return;
@@ -2180,6 +2266,171 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     return ["START", "BOOTS", "AD", "JUNGLE", "TANK"];
   }
 
+  function renderShopTree(itemId) {
+    const pane = document.getElementById("shop-tree-pane");
+    if (!pane || !match) return;
+    const p = match.player;
+    const it = ITEM_BY_ID.get(itemId);
+    if (!it) {
+      pane.innerHTML = `<div style="color:var(--muted);font-size:12px;">點選左側任一裝備查看三階合成樹與折抵購買。</div>`;
+      return;
+    }
+    const shopR = 420 * (match.cfg.worldScale || 1);
+    const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
+    const plan = getCraftingPlan(p, it.id);
+    const hasGold = p.gold >= plan.effectiveCost;
+    const canBuyNow = atBase && plan.canFit && hasGold;
+
+    pane.innerHTML = "";
+
+    // 1. Selected Item Header
+    const hdr = document.createElement("div");
+    hdr.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div style="font-size:14px;font-weight:900;color:var(--gold-hi);">
+          <span class="tier-badge tier-${it.tier || 1}">${TIER_LABELS[it.tier || 1]}</span>${it.cn_name}
+        </div>
+        <div style="font-size:13px;font-weight:900;color:${hasGold ? "#facc15" : "#f87171"};white-space:nowrap;">
+          ${plan.discount > 0 ? `<s style="color:var(--muted);font-size:11px;margin-right:3px;">${it.cost}G</s>` : ""}${plan.effectiveCost}G
+        </div>
+      </div>
+      <div class="it-stats" style="margin:5px 0;">${formatItemStatsHTML(it.stats)}</div>
+      <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">${it.desc}</div>
+    `;
+    pane.appendChild(hdr);
+
+    // 2. "可升級為 (Builds Into)" Navigation Chips
+    const upIds = BUILDS_INTO.get(it.id) || [];
+    if (upIds.length) {
+      const lbl = document.createElement("div");
+      lbl.className = "tree-section-lbl";
+      lbl.textContent = `⬆️ 可升級為（點擊切換配方）`;
+      pane.appendChild(lbl);
+      const wrap = document.createElement("div");
+      wrap.className = "tree-builds-into";
+      upIds.forEach((uid) => {
+        const upIt = ITEM_BY_ID.get(uid);
+        if (!upIt) return;
+        const upPlan = getCraftingPlan(p, uid);
+        const chip = document.createElement("button");
+        chip.className = "tree-up-chip";
+        chip.innerHTML = `<span class="tier-badge tier-${upIt.tier}">T${upIt.tier}</span>${upIt.cn_name} (${upPlan.effectiveCost}G)`;
+        chip.onclick = () => { selectedShopItemId = uid; renderShop(); };
+        wrap.appendChild(chip);
+      });
+      pane.appendChild(wrap);
+    }
+
+    // 3. "合成配方 (Builds From)" Interactive 2-Level Nested Tree (T3 -> T2 -> T1)
+    const deps = it.builds_from || [];
+    if (deps.length) {
+      const lbl = document.createElement("div");
+      lbl.className = "tree-section-lbl";
+      lbl.textContent = `🌳 合成配方（已持有散件自動全額折抵）`;
+      pane.appendChild(lbl);
+
+      const usedSlots = new Set();
+      const findOwnedSlot = (id) => {
+        for (let i = 0; i < p.items.length; i++) {
+          if (!usedSlots.has(i) && p.items[i].id === id) { usedSlots.add(i); return i; }
+        }
+        return -1;
+      };
+
+      const list = document.createElement("div");
+      list.className = "tree-node-list";
+      deps.forEach((depId) => {
+        const dep = ITEM_BY_ID.get(depId);
+        if (!dep) return;
+        const depOwned = findOwnedSlot(depId) !== -1;
+        const depPlan = getCraftingPlan(p, depId);
+
+        const rowWrap = document.createElement("div");
+        const node = document.createElement("div");
+        node.className = "tree-node" + (depOwned ? " owned" : "");
+        const left = document.createElement("div");
+        left.style.cursor = "pointer";
+        left.innerHTML = `<span class="tier-badge tier-${dep.tier}">T${dep.tier}</span><b>${dep.cn_name}</b> <span style="color:var(--muted);font-size:10px;">${depOwned ? "✓ 已持有" : `${depPlan.effectiveCost}G`}</span>`;
+        left.title = "點擊查看此件詳情與配方";
+        left.onclick = () => { selectedShopItemId = dep.id; renderShop(); };
+        node.appendChild(left);
+
+        if (depOwned) {
+          const badge = document.createElement("span");
+          badge.style.cssText = "color:#4ade80;font-weight:900;font-size:10px;white-space:nowrap;";
+          badge.textContent = `已抵 ${dep.cost}G`;
+          node.appendChild(badge);
+        } else {
+          const canBuyDep = atBase && depPlan.canFit && p.gold >= depPlan.effectiveCost;
+          const qBtn = document.createElement("button");
+          qBtn.className = "tree-sub-btn";
+          qBtn.style.cssText = canBuyDep
+            ? "background:rgba(22,163,74,0.35);border-color:#4ade80;color:#bbf7d0;font-weight:800;white-space:nowrap;"
+            : "opacity:0.65;white-space:nowrap;";
+          qBtn.textContent = depPlan.discount > 0 ? `合成 ${depPlan.effectiveCost}G` : `買 ${depPlan.effectiveCost}G`;
+          qBtn.onclick = (ev) => { ev.stopPropagation(); buyItem(p, dep.id); };
+          node.appendChild(qBtn);
+        }
+        rowWrap.appendChild(node);
+
+        // Nested T1 sub-ingredients when this direct T2 component isn't owned yet
+        if (!depOwned && dep.builds_from && dep.builds_from.length) {
+          const subRow = document.createElement("div");
+          subRow.className = "tree-sub-row";
+          dep.builds_from.forEach((subId) => {
+            const sub = ITEM_BY_ID.get(subId);
+            if (!sub) return;
+            const subOwned = findOwnedSlot(subId) !== -1;
+            const sb = document.createElement("button");
+            sb.className = "tree-sub-btn" + (subOwned ? " owned" : "");
+            sb.textContent = subOwned ? `✓ ${sub.cn_name}` : `+ ${sub.cn_name} ${sub.cost}G`;
+            sb.title = subOwned ? "已持有，合成時自動折抵" : `點擊直接購買散件 ${sub.cn_name} (${sub.cost}G)`;
+            sb.onclick = () => {
+              if (subOwned) { selectedShopItemId = sub.id; renderShop(); }
+              else buyItem(p, sub.id);
+            };
+            subRow.appendChild(sb);
+          });
+          rowWrap.appendChild(subRow);
+        }
+
+        list.appendChild(rowWrap);
+      });
+      pane.appendChild(list);
+
+      const combineFee = Math.max(0, it.cost - deps.reduce((acc, id) => acc + (ITEM_BY_ID.get(id)?.cost || 0), 0));
+      const feeNote = document.createElement("div");
+      feeNote.style.cssText = "font-size:10px;color:var(--muted);";
+      feeNote.textContent = plan.ownedNames.length
+        ? `💡 合成折抵 -${plan.discount}G（消耗：${plan.ownedNames.join(" + ")}，合成費 ${combineFee}G）`
+        : `💡 總價 ${it.cost}G（含合成費 ${combineFee}G），可先買上方散件再逐步升級`;
+      pane.appendChild(feeNote);
+    } else {
+      const leafNote = document.createElement("div");
+      leafNote.style.cssText = "font-size:11px;color:var(--muted);padding:4px 0;";
+      leafNote.textContent = "🧱 基礎裝備（T1）：可直接購買，之後升級進階／傳說裝時自動全額折抵！";
+      pane.appendChild(leafNote);
+    }
+
+    // 4. Primary Buy / Craft CTA Button
+    const buyBtn = document.createElement("button");
+    buyBtn.className = "tree-buy-btn";
+    buyBtn.disabled = !canBuyNow;
+    if (!plan.canFit) {
+      buyBtn.textContent = "裝備欄已滿 (6/6)，請先合成或7折出售";
+    } else if (!hasGold) {
+      buyBtn.textContent = `金幣不足（還差 ${Math.ceil(plan.effectiveCost - p.gold)}G）`;
+    } else if (!atBase) {
+      buyBtn.textContent = `需回基地溫泉（折抵後 ${plan.effectiveCost}G）`;
+    } else if (plan.discount > 0) {
+      buyBtn.textContent = `⚡ 合成購買 ${plan.effectiveCost}G（省 ${plan.discount}G）`;
+    } else {
+      buyBtn.textContent = `🛒 立即購買 ${plan.effectiveCost}G`;
+    }
+    buyBtn.onclick = () => buyItem(p, it.id);
+    pane.appendChild(buyBtn);
+  }
+
   function renderShop() {
     if (!match) return;
     const p = match.player;
@@ -2187,8 +2438,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
     document.getElementById("shop-gold").textContent = `💰 ${Math.round(p.gold)}G（已裝備 ${p.items.length}/6）`;
     document.getElementById("shop-base-hint").innerHTML = atBase
-      ? `<span style="color:#4ade80;font-weight:800;">🟢 位於基地溫泉，可直接買賣裝備</span>`
-      : `<span style="color:#fbbf24;font-weight:800;">🟠 位於戰場上：請按「回城」或復活期間購買</span>`;
+      ? `<span style="color:#4ade80;font-weight:800;">🟢 位於基地溫泉，點左側看配方／雙擊或按右側按鈕購買合成</span>`
+      : `<span style="color:#fbbf24;font-weight:800;">🟠 位於戰場上：可先瀏覽合成樹，按「回城」或復活期間購買</span>`;
 
     const eqEl = document.getElementById("shop-equipped");
     if (p.items.length) {
@@ -2208,43 +2459,71 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const recCats = getRecommendedCategories(p.data.role);
     const filtered = ITEMS.filter((it) => {
       if (shopCategory === "ALL") return true;
+      if (shopCategory === "COMP") return (it.tier || 1) <= 2;
       if (shopCategory === "REC") return recCats.includes(it.category);
       if (shopCategory === "UTIL") return it.category === "BOOTS" || it.category === "SUPPORT" || it.category === "START";
       return it.category === shopCategory;
     });
 
+    if (shopCategory === "COMP") {
+      filtered.sort((a, b) => (a.tier - b.tier) || (a.cost - b.cost));
+    } else {
+      filtered.sort((a, b) => (b.tier - a.tier) || (b.cost - a.cost));
+    }
+
+    if (!selectedShopItemId || !ITEM_BY_ID.has(selectedShopItemId)) {
+      selectedShopItemId = filtered[0]?.id || ITEMS[0]?.id;
+    }
+
     const grid = document.getElementById("shop-grid");
     grid.innerHTML = "";
     filtered.forEach((it) => {
-      const hasGold = p.gold >= it.cost;
-      const canBuyNow = atBase && hasGold && p.items.length < 6;
+      const plan = getCraftingPlan(p, it.id);
+      const hasGold = p.gold >= plan.effectiveCost;
+      const canBuyNow = atBase && plan.canFit && hasGold;
+      const isSelected = it.id === selectedShopItemId;
       const b = document.createElement("button");
-      b.className = "shop-item" + (canBuyNow ? " affordable" : "");
-      const ctaHtml = p.items.length >= 6
+      b.className = "shop-item" + (canBuyNow ? " affordable" : "") + (isSelected ? " selected" : "");
+      const ctaHtml = !plan.canFit
         ? `<span class="it-cta no">裝備欄已滿 (6/6)</span>`
         : !hasGold
-          ? `<span class="it-cta no">差 ${Math.ceil(it.cost - p.gold)}G</span>`
+          ? `<span class="it-cta no">${plan.discount > 0 ? `折抵後差 ${Math.ceil(plan.effectiveCost - p.gold)}G` : `差 ${Math.ceil(plan.effectiveCost - p.gold)}G`}</span>`
           : !atBase
-            ? `<span class="it-cta warn">需回溫泉購買</span>`
-            : `<span class="it-cta">✓ 點擊立即購買</span>`;
+            ? `<span class="it-cta warn">${plan.discount > 0 ? `回溫泉合成 ${plan.effectiveCost}G` : `需回溫泉購買`}</span>`
+            : plan.discount > 0
+              ? `<span class="it-cta">⚡ 折抵 -${plan.discount}G 可合成</span>`
+              : `<span class="it-cta">✓ 可購買（雙擊快買）</span>`;
+      const priceHtml = plan.discount > 0
+        ? `<s>${it.cost}G</s>${plan.effectiveCost}G`
+        : `${it.cost}G`;
       b.innerHTML = `
         <div class="shop-item-top">
-          <div class="it-name"><span class="tag-pill tag-meta">${ITEM_CAT_LABELS[it.category] || it.category}</span>${it.cn_name}</div>
-          <div class="it-price ${hasGold ? "" : "poor"}">${it.cost}G</div>
+          <div class="it-name"><span class="tier-badge tier-${it.tier || 1}">T${it.tier || 1}</span>${it.cn_name}</div>
+          <div class="it-price ${hasGold ? "" : "poor"}">${priceHtml}</div>
         </div>
         <div class="it-stats">${formatItemStatsHTML(it.stats)}</div>
         <div class="it-desc">${it.desc}</div>
         ${ctaHtml}
       `;
-      b.style.opacity = hasGold ? "1" : "0.62";
-      b.onclick = () => buyItem(p, it.id);
+      b.style.opacity = (hasGold || isSelected || plan.discount > 0) ? "1" : "0.68";
+      b.onclick = () => {
+        selectedShopItemId = it.id;
+        renderShop();
+      };
+      b.ondblclick = () => {
+        selectedShopItemId = it.id;
+        buyItem(p, it.id);
+      };
       grid.appendChild(b);
     });
+
+    renderShopTree(selectedShopItemId);
   }
 
   document.querySelectorAll("#shop-tabs .shop-tab").forEach((tab) => {
     tab.onclick = () => {
       shopCategory = tab.dataset.cat;
+      selectedShopItemId = null;
       document.querySelectorAll("#shop-tabs .shop-tab").forEach((t) => t.classList.toggle("active", t === tab));
       renderShop();
     };

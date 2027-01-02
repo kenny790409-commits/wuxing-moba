@@ -4,6 +4,7 @@
       "id": "iron_blade",
       "cn_name": "雪鐵短刃",
       "category": "START",
+      "tier": 1,
       "cost": 450,
       "stats": {
         "ad": 10,
@@ -16,6 +17,7 @@
       "id": "jade_ring",
       "cn_name": "青蓮靈戒",
       "category": "START",
+      "tier": 1,
       "cost": 450,
       "stats": {
         "ap": 18,
@@ -28,6 +30,7 @@
       "id": "bark_shield",
       "cn_name": "古樹圓盾",
       "category": "START",
+      "tier": 1,
       "cost": 450,
       "stats": {
         "hp": 120,
@@ -40,6 +43,7 @@
       "id": "coin_pouch",
       "cn_name": "古城招財袋",
       "category": "START",
+      "tier": 1,
       "cost": 400,
       "stats": {
         "ap": 10,
@@ -49,12 +53,150 @@
       "desc": "輔助專屬，持續產生額外金幣。"
     },
     {
+      "id": "hunter_knife",
+      "cn_name": "靈林狩獵短刀",
+      "category": "JUNGLE",
+      "tier": 1,
+      "cost": 450,
+      "stats": {
+        "ad": 14,
+        "lifesteal": 0.08
+      },
+      "desc": "打野開局必備！強化重擊傷害 +180，加速清野續航。"
+    },
+    {
+      "id": "comp_boots",
+      "cn_name": "輕靈草履",
+      "category": "BOOTS",
+      "tier": 1,
+      "cost": 400,
+      "stats": {
+        "ms": 25
+      },
+      "desc": "基礎鞋靴，可升級為各式二階神靴。"
+    },
+    {
+      "id": "comp_longsword",
+      "cn_name": "玄鐵長劍",
+      "category": "AD",
+      "tier": 1,
+      "cost": 350,
+      "stats": {
+        "ad": 12
+      },
+      "desc": "基礎物攻散件，眾多物理大件的核心材料。"
+    },
+    {
+      "id": "comp_dagger",
+      "cn_name": "疾風短匕",
+      "category": "AD",
+      "tier": 1,
+      "cost": 350,
+      "stats": {
+        "as_pct": 0.14
+      },
+      "desc": "基礎攻速散件，提升普攻流暢度。"
+    },
+    {
+      "id": "comp_cloak",
+      "cn_name": "靈犀暴擊披風",
+      "category": "AD",
+      "tier": 1,
+      "cost": 500,
+      "stats": {
+        "crit": 0.12
+      },
+      "desc": "基礎暴擊散件，合成暴擊核心裝必備。"
+    },
+    {
+      "id": "comp_vamp_bead",
+      "cn_name": "血靈珠",
+      "category": "AD",
+      "tier": 1,
+      "cost": 450,
+      "stats": {
+        "lifesteal": 0.07
+      },
+      "desc": "基礎吸血散件，提升對線與打野續航。"
+    },
+    {
+      "id": "comp_tome",
+      "cn_name": "聚靈法典",
+      "category": "AP",
+      "tier": 1,
+      "cost": 400,
+      "stats": {
+        "ap": 22
+      },
+      "desc": "基礎法強散件，法師與輔助常用材料。"
+    },
+    {
+      "id": "comp_sapphire",
+      "cn_name": "碧藍靈晶",
+      "category": "AP",
+      "tier": 1,
+      "cost": 350,
+      "stats": {
+        "mana": 220
+      },
+      "desc": "基礎魔力散件，緩解前期缺魔壓力。"
+    },
+    {
+      "id": "comp_ruby",
+      "cn_name": "紅玉晶石",
+      "category": "TANK",
+      "tier": 1,
+      "cost": 400,
+      "stats": {
+        "hp": 160
+      },
+      "desc": "基礎生命散件，戰士與坦克過渡首選。"
+    },
+    {
+      "id": "comp_cloth",
+      "cn_name": "精鐵護甲",
+      "category": "TANK",
+      "tier": 1,
+      "cost": 350,
+      "stats": {
+        "armor": 16
+      },
+      "desc": "基礎物防散件，對線物理英雄必備。"
+    },
+    {
+      "id": "comp_mantle",
+      "cn_name": "辟魔斗篷",
+      "category": "TANK",
+      "tier": 1,
+      "cost": 400,
+      "stats": {
+        "mr": 20
+      },
+      "desc": "基礎魔防散件，有效降低法術爆發。"
+    },
+    {
+      "id": "comp_charm",
+      "cn_name": "回春玉佩",
+      "category": "SUPPORT",
+      "tier": 1,
+      "cost": 350,
+      "stats": {
+        "hp_regen": 2.0,
+        "mana_regen": 2.0
+      },
+      "desc": "基礎回復散件，輔助與坦克合成材料。"
+    },
+    {
       "id": "swift_boots",
       "cn_name": "疾風草鞋",
       "category": "BOOTS",
+      "tier": 2,
       "cost": 900,
+      "builds_from": [
+        "comp_boots"
+      ],
       "stats": {
-        "ms": 55
+        "ms": 58
       },
       "desc": "高機動跑線神靴。"
     },
@@ -62,10 +204,15 @@
       "id": "steel_greaves",
       "cn_name": "玄鐵戰靴",
       "category": "BOOTS",
+      "tier": 2,
       "cost": 1100,
+      "builds_from": [
+        "comp_boots",
+        "comp_cloth"
+      ],
       "stats": {
         "ms": 45,
-        "armor": 22
+        "armor": 24
       },
       "desc": "有效抵禦敵方射手與物理刺客。"
     },
@@ -73,10 +220,15 @@
       "id": "lotus_sandals",
       "cn_name": "清蓮法履",
       "category": "BOOTS",
+      "tier": 2,
       "cost": 1100,
+      "builds_from": [
+        "comp_boots",
+        "comp_mantle"
+      ],
       "stats": {
         "ms": 45,
-        "mr": 25,
+        "mr": 26,
         "tenacity": 0.25
       },
       "desc": "縮短受控時間並提升魔抗。"
@@ -85,10 +237,15 @@
       "id": "thunder_boots",
       "cn_name": "迅雷攻速靴",
       "category": "BOOTS",
+      "tier": 2,
       "cost": 1100,
+      "builds_from": [
+        "comp_boots",
+        "comp_dagger"
+      ],
       "stats": {
         "ms": 45,
-        "as_pct": 0.3
+        "as_pct": 0.32
       },
       "desc": "射手與普攻型戰士必出。"
     },
@@ -96,21 +253,256 @@
       "id": "mystic_boots",
       "cn_name": "天機法穿靴",
       "category": "BOOTS",
+      "tier": 2,
       "cost": 1100,
+      "builds_from": [
+        "comp_boots",
+        "comp_tome"
+      ],
       "stats": {
         "ms": 45,
-        "ap": 20,
+        "ap": 22,
         "cdr": 0.12
       },
       "desc": "縮短技能冷卻並提升爆發法傷。"
     },
     {
+      "id": "mid_bf_sword",
+      "cn_name": "玄鋼重劍",
+      "category": "AD",
+      "tier": 2,
+      "cost": 1250,
+      "builds_from": [
+        "comp_longsword",
+        "comp_longsword"
+      ],
+      "stats": {
+        "ad": 42
+      },
+      "desc": "高物攻中階大劍，多款頂級輸出裝主件。"
+    },
+    {
+      "id": "mid_scepter",
+      "cn_name": "噬血彎刀",
+      "category": "AD",
+      "tier": 2,
+      "cost": 950,
+      "builds_from": [
+        "comp_longsword",
+        "comp_vamp_bead"
+      ],
+      "stats": {
+        "ad": 20,
+        "lifesteal": 0.1
+      },
+      "desc": "對線吸血過渡神器。"
+    },
+    {
+      "id": "mid_dirk",
+      "cn_name": "鋸齒影刃",
+      "category": "AD",
+      "tier": 2,
+      "cost": 1050,
+      "builds_from": [
+        "comp_longsword",
+        "comp_longsword"
+      ],
+      "stats": {
+        "ad": 30,
+        "armor_pen": 0.12
+      },
+      "desc": "物理刺客前期爆發破甲散件。"
+    },
+    {
+      "id": "mid_zeal",
+      "cn_name": "疾風狂熱弓",
+      "category": "AD",
+      "tier": 2,
+      "cost": 1150,
+      "builds_from": [
+        "comp_dagger",
+        "comp_cloak"
+      ],
+      "stats": {
+        "as_pct": 0.22,
+        "crit": 0.15,
+        "ms": 12
+      },
+      "desc": "攻速、暴擊與跑速三合一過渡神弓。"
+    },
+    {
+      "id": "mid_warhammer",
+      "cn_name": "戰意重錘",
+      "category": "AD",
+      "tier": 2,
+      "cost": 1100,
+      "builds_from": [
+        "comp_longsword",
+        "comp_ruby"
+      ],
+      "stats": {
+        "ad": 25,
+        "hp": 200,
+        "cdr": 0.08
+      },
+      "desc": "戰士前期對拼與冷卻過渡核心。"
+    },
+    {
+      "id": "mid_wand",
+      "cn_name": "爆裂靈杖",
+      "category": "AP",
+      "tier": 2,
+      "cost": 900,
+      "builds_from": [
+        "comp_tome",
+        "comp_tome"
+      ],
+      "stats": {
+        "ap": 48
+      },
+      "desc": "純粹高額法強中階法杖。"
+    },
+    {
+      "id": "mid_chapter",
+      "cn_name": "失落靈卷",
+      "category": "AP",
+      "tier": 2,
+      "cost": 1200,
+      "builds_from": [
+        "comp_tome",
+        "comp_sapphire"
+      ],
+      "stats": {
+        "ap": 42,
+        "mana": 300,
+        "cdr": 0.1
+      },
+      "desc": "法師線權核心散件，續航與冷卻兼備。"
+    },
+    {
+      "id": "mid_blight",
+      "cn_name": "蝕魔寶石",
+      "category": "AP",
+      "tier": 2,
+      "cost": 1150,
+      "builds_from": [
+        "comp_tome",
+        "comp_tome"
+      ],
+      "stats": {
+        "ap": 40,
+        "magic_pen": 0.16
+      },
+      "desc": "中期法術穿透散件，剋制魔抗裝。"
+    },
+    {
+      "id": "mid_guise",
+      "cn_name": "幽魂面具",
+      "category": "AP",
+      "tier": 2,
+      "cost": 1150,
+      "builds_from": [
+        "comp_tome",
+        "comp_ruby"
+      ],
+      "stats": {
+        "ap": 36,
+        "hp": 220
+      },
+      "desc": "兼具法強與血量的法坦過渡件。"
+    },
+    {
+      "id": "mid_chain_vest",
+      "cn_name": "鎖子玄甲",
+      "category": "TANK",
+      "tier": 2,
+      "cost": 900,
+      "builds_from": [
+        "comp_cloth",
+        "comp_cloth"
+      ],
+      "stats": {
+        "armor": 42
+      },
+      "desc": "高性價比物防中階護甲。"
+    },
+    {
+      "id": "mid_negatron",
+      "cn_name": "玄冥魔篷",
+      "category": "TANK",
+      "tier": 2,
+      "cost": 900,
+      "builds_from": [
+        "comp_mantle",
+        "comp_mantle"
+      ],
+      "stats": {
+        "mr": 48
+      },
+      "desc": "高性價比魔防中階斗篷。"
+    },
+    {
+      "id": "mid_bami",
+      "cn_name": "熔火灰燼",
+      "category": "TANK",
+      "tier": 2,
+      "cost": 1050,
+      "builds_from": [
+        "comp_ruby",
+        "comp_ruby"
+      ],
+      "stats": {
+        "hp": 340,
+        "armor": 16
+      },
+      "desc": "坦克前期清線與撐血核心。"
+    },
+    {
+      "id": "mid_kindlegem",
+      "cn_name": "燃血靈石",
+      "category": "TANK",
+      "tier": 2,
+      "cost": 850,
+      "builds_from": [
+        "comp_ruby",
+        "comp_charm"
+      ],
+      "stats": {
+        "hp": 230,
+        "cdr": 0.1
+      },
+      "desc": "血量與冷卻縮減泛用過渡石。"
+    },
+    {
+      "id": "mid_idol",
+      "cn_name": "仙靈香爐座",
+      "category": "SUPPORT",
+      "tier": 2,
+      "cost": 850,
+      "builds_from": [
+        "comp_charm",
+        "comp_tome"
+      ],
+      "stats": {
+        "ap": 24,
+        "cdr": 0.1,
+        "mana_regen": 2.5
+      },
+      "desc": "軟輔與功能輔助必出中階散件。"
+    },
+    {
       "id": "snow_infinity",
       "cn_name": "雪峰無盡巨劍",
       "category": "AD",
+      "tier": 3,
       "cost": 3400,
+      "builds_from": [
+        "mid_bf_sword",
+        "comp_cloak",
+        "comp_longsword"
+      ],
       "stats": {
-        "ad": 75,
+        "ad": 78,
         "crit": 0.25
       },
       "desc": "暴擊輸出核心，普攻暴擊威力倍增。"
@@ -119,12 +511,17 @@
       "id": "crimson_cleaver",
       "cn_name": "赤焰破甲戰斧",
       "category": "AD",
+      "tier": 3,
       "cost": 3000,
+      "builds_from": [
+        "mid_warhammer",
+        "mid_dirk"
+      ],
       "stats": {
-        "ad": 50,
-        "hp": 350,
+        "ad": 52,
+        "hp": 380,
         "cdr": 0.15,
-        "armor_pen": 0.2
+        "armor_pen": 0.22
       },
       "desc": "戰士核心裝，兼顧坦度與破甲。"
     },
@@ -132,9 +529,15 @@
       "id": "blood_gourd",
       "cn_name": "嗜血酒葫蘆",
       "category": "AD",
+      "tier": 3,
       "cost": 3200,
+      "builds_from": [
+        "mid_bf_sword",
+        "mid_scepter",
+        "comp_cloak"
+      ],
       "stats": {
-        "ad": 65,
+        "ad": 68,
         "lifesteal": 0.18,
         "crit": 0.2
       },
@@ -144,10 +547,15 @@
       "id": "shadow_dagger",
       "cn_name": "錦衣繡春影刃",
       "category": "AD",
+      "tier": 3,
       "cost": 2900,
+      "builds_from": [
+        "mid_dirk",
+        "mid_warhammer"
+      ],
       "stats": {
-        "ad": 62,
-        "armor_pen": 0.25,
+        "ad": 64,
+        "armor_pen": 0.26,
         "ms": 20,
         "cdr": 0.15
       },
@@ -157,12 +565,18 @@
       "id": "bamboo_bow",
       "cn_name": "翠竹連珠神弓",
       "category": "AD",
+      "tier": 3,
       "cost": 2800,
+      "builds_from": [
+        "mid_zeal",
+        "comp_longsword",
+        "comp_dagger"
+      ],
       "stats": {
-        "ad": 40,
-        "as_pct": 0.45,
+        "ad": 42,
+        "as_pct": 0.48,
         "crit": 0.25,
-        "ms": 15
+        "ms": 18
       },
       "desc": "大幅強化攻速與拉打機動性。"
     },
@@ -170,33 +584,121 @@
       "id": "dragon_halberd",
       "cn_name": "滄溟破軍戟",
       "category": "AD",
+      "tier": 3,
       "cost": 3100,
+      "builds_from": [
+        "mid_bf_sword",
+        "mid_warhammer"
+      ],
       "stats": {
-        "ad": 70,
-        "hp": 250,
+        "ad": 72,
+        "hp": 280,
         "as_pct": 0.25
       },
-      "desc": "對低血目標造成額外斬殺壓制力。"
+      "desc": "重裝戰士終極武器，正面對拼極具壓制力。"
     },
     {
       "id": "golden_pickaxe",
       "cn_name": "古殿裂甲神鎬",
       "category": "AD",
+      "tier": 3,
       "cost": 3000,
+      "builds_from": [
+        "mid_dirk",
+        "comp_cloak",
+        "comp_longsword"
+      ],
       "stats": {
-        "ad": 55,
+        "ad": 58,
         "armor_pen": 0.35,
         "crit": 0.2
       },
       "desc": "專剋高護甲重裝坦克的破甲神器。"
     },
     {
+      "id": "thunder_blade",
+      "cn_name": "九霄引雷破刃",
+      "category": "AD",
+      "tier": 3,
+      "cost": 3100,
+      "builds_from": [
+        "mid_scepter",
+        "mid_zeal"
+      ],
+      "stats": {
+        "ad": 50,
+        "as_pct": 0.38,
+        "lifesteal": 0.12,
+        "ms": 15
+      },
+      "desc": "攻速吸血特效神兵，專打高血量前排。"
+    },
+    {
+      "id": "eclipse_glaive",
+      "cn_name": "蝕月雙鋒偃月刀",
+      "category": "AD",
+      "tier": 3,
+      "cost": 3050,
+      "builds_from": [
+        "mid_dirk",
+        "mid_scepter"
+      ],
+      "stats": {
+        "ad": 65,
+        "armor_pen": 0.22,
+        "lifesteal": 0.12,
+        "cdr": 0.12
+      },
+      "desc": "刺客與輕裝戰士單挑吸血破甲神裝。"
+    },
+    {
+      "id": "trinity_spear",
+      "cn_name": "三才靈紋神槍",
+      "category": "AD",
+      "tier": 3,
+      "cost": 3300,
+      "builds_from": [
+        "mid_warhammer",
+        "mid_zeal"
+      ],
+      "stats": {
+        "ad": 46,
+        "hp": 320,
+        "as_pct": 0.35,
+        "cdr": 0.18,
+        "ms": 20
+      },
+      "desc": "全能戰士神兵，攻速、移速、冷卻與血量全面強化。"
+    },
+    {
+      "id": "guardian_blade",
+      "cn_name": "玄武鎮魂魔刃",
+      "category": "AD",
+      "tier": 3,
+      "cost": 2950,
+      "builds_from": [
+        "mid_bf_sword",
+        "mid_chain_vest"
+      ],
+      "stats": {
+        "ad": 52,
+        "armor": 48
+      },
+      "desc": "物理輸出防刺客切入的攻守兼備大劍。"
+    },
+    {
       "id": "celestial_crown",
       "cn_name": "鴻蒙法神冠",
       "category": "AP",
+      "tier": 3,
       "cost": 3600,
+      "builds_from": [
+        "mid_wand",
+        "mid_wand",
+        "comp_tome"
+      ],
       "stats": {
-        "ap": 135
+        "ap": 140
       },
       "desc": "極致法術強度增幅，法師終極大件。"
     },
@@ -204,10 +706,15 @@
       "id": "pagoda_staff",
       "cn_name": "青蓮回音寶杖",
       "category": "AP",
+      "tier": 3,
       "cost": 3000,
+      "builds_from": [
+        "mid_chapter",
+        "mid_wand"
+      ],
       "stats": {
-        "ap": 85,
-        "mana": 450,
+        "ap": 88,
+        "mana": 480,
         "cdr": 0.2
       },
       "desc": "技能清兵與爆發消耗兩相宜。"
@@ -216,10 +723,15 @@
       "id": "volcano_mask",
       "cn_name": "熔岩灼魂面具",
       "category": "AP",
+      "tier": 3,
       "cost": 3100,
+      "builds_from": [
+        "mid_guise",
+        "mid_wand"
+      ],
       "stats": {
-        "ap": 75,
-        "hp": 300,
+        "ap": 78,
+        "hp": 320,
         "magic_pen": 0.18
       },
       "desc": "持續灼燒敵軍，專燒高血量坦克。"
@@ -228,10 +740,15 @@
       "id": "ice_hourglass",
       "cn_name": "寒玉凝時沙漏",
       "category": "AP",
+      "tier": 3,
       "cost": 2900,
+      "builds_from": [
+        "mid_wand",
+        "mid_chain_vest"
+      ],
       "stats": {
-        "ap": 70,
-        "armor": 40,
+        "ap": 74,
+        "armor": 45,
         "cdr": 0.15
       },
       "desc": "法師保命神器，抵禦刺客切入。"
@@ -240,159 +757,390 @@
       "id": "abyss_orb",
       "cn_name": "深淵虛空法球",
       "category": "AP",
+      "tier": 3,
       "cost": 2800,
+      "builds_from": [
+        "mid_blight",
+        "mid_wand"
+      ],
       "stats": {
-        "ap": 75,
+        "ap": 80,
         "magic_pen": 0.35
       },
       "desc": "瓦解敵方高額魔防的穿透法寶。"
     },
     {
       "id": "ink_scroll",
-      "cn_name": "山河疾行畫卷",
+      "cn_name": "太虛水墨兵書",
       "category": "AP",
+      "tier": 3,
       "cost": 2700,
+      "builds_from": [
+        "mid_guise",
+        "comp_tome"
+      ],
       "stats": {
-        "ap": 80,
-        "ms": 25,
-        "hp": 200
+        "ap": 72,
+        "hp": 250,
+        "cdr": 0.15
       },
-      "desc": "游走支援型法師首選。"
+      "desc": "降低敵人回血效果，團戰必備重傷裝。"
+    },
+    {
+      "id": "frost_scepter",
+      "cn_name": "玄冰凝霜權杖",
+      "category": "AP",
+      "tier": 3,
+      "cost": 2750,
+      "builds_from": [
+        "mid_guise",
+        "mid_wand"
+      ],
+      "stats": {
+        "ap": 75,
+        "hp": 360,
+        "ms": 15
+      },
+      "desc": "法坦拉打神杖，血量與機動大幅提升。"
+    },
+    {
+      "id": "nashor_feather",
+      "cn_name": "青鸞靈羽法刃",
+      "category": "AP",
+      "tier": 3,
+      "cost": 3000,
+      "builds_from": [
+        "mid_wand",
+        "comp_dagger",
+        "comp_dagger"
+      ],
+      "stats": {
+        "ap": 85,
+        "as_pct": 0.45,
+        "cdr": 0.15
+      },
+      "desc": "攻速法師與普攻特效英雄專屬神刃。"
+    },
+    {
+      "id": "star_mirror",
+      "cn_name": "星辰破曉靈鏡",
+      "category": "AP",
+      "tier": 3,
+      "cost": 2950,
+      "builds_from": [
+        "mid_chapter",
+        "mid_blight"
+      ],
+      "stats": {
+        "ap": 82,
+        "mana": 350,
+        "magic_pen": 0.22,
+        "cdr": 0.15
+      },
+      "desc": "長手砲台法師遠程狙殺核心。"
     },
     {
       "id": "sunfire_armor",
-      "cn_name": "炎嶽日炎神鎧",
+      "cn_name": "炎陽日炎重甲",
       "category": "TANK",
+      "tier": 3,
       "cost": 2800,
+      "builds_from": [
+        "mid_bami",
+        "mid_chain_vest"
+      ],
       "stats": {
-        "hp": 450,
-        "armor": 50,
-        "cdr": 0.1
+        "hp": 500,
+        "armor": 55
       },
-      "desc": "持續灼燒周圍敵人並大幅提升物防。"
+      "desc": "坦克貼身範圍持續灼燒周圍敵人。"
     },
     {
       "id": "turtle_shell",
-      "cn_name": "玄武鎮海重甲",
+      "cn_name": "玄武鎮海龜甲",
       "category": "TANK",
+      "tier": 3,
       "cost": 2900,
+      "builds_from": [
+        "mid_negatron",
+        "mid_kindlegem"
+      ],
       "stats": {
-        "hp": 500,
-        "mr": 60,
-        "hp_regen": 5.0
+        "hp": 480,
+        "mr": 65,
+        "cdr": 0.12,
+        "hp_regen": 4.0
       },
-      "desc": "極致魔法防禦與強力回血被動。"
+      "desc": "對抗法師爆發的頂級魔抗戰甲。"
     },
     {
       "id": "thorn_carapace",
-      "cn_name": "棘甲反傷背心",
+      "cn_name": "荊棘反傷藤甲",
       "category": "TANK",
+      "tier": 3,
       "cost": 2700,
+      "builds_from": [
+        "mid_chain_vest",
+        "mid_bami"
+      ],
       "stats": {
-        "hp": 350,
-        "armor": 70
+        "hp": 380,
+        "armor": 75
       },
-      "desc": "反彈物理普攻並克制高吸血英雄。"
+      "desc": "反彈物理普攻傷害，專剋高攻速射手。"
     },
     {
       "id": "worldtree_heart",
-      "cn_name": "世界樹不滅心",
+      "cn_name": "建木長生聖心",
       "category": "TANK",
+      "tier": 3,
       "cost": 3100,
+      "builds_from": [
+        "mid_bami",
+        "mid_kindlegem",
+        "comp_ruby"
+      ],
       "stats": {
-        "hp": 850,
-        "hp_regen": 8.0,
+        "hp": 880,
+        "hp_regen": 10.0,
         "cdr": 0.1
       },
-      "desc": "海量生命值，脫戰迅速滿血（ARAM神裝！）。"
+      "desc": "脫戰後極速回血，團戰前排不死神裝。"
     },
     {
       "id": "sand_aegis",
-      "cn_name": "黃金古殿石盾",
+      "cn_name": "樓蘭霸王聖盾",
       "category": "TANK",
+      "tier": 3,
       "cost": 3000,
+      "builds_from": [
+        "mid_chain_vest",
+        "mid_negatron",
+        "comp_ruby"
+      ],
       "stats": {
-        "hp": 400,
-        "armor": 45,
-        "mr": 45
+        "hp": 420,
+        "armor": 50,
+        "mr": 50,
+        "tenacity": 0.2
       },
-      "desc": "雙防均衡，團戰吸收海量集火傷害。"
+      "desc": "雙抗均衡，團戰開團抗壓首選。"
+    },
+    {
+      "id": "frozen_heart",
+      "cn_name": "寒霜極冰戰鎧",
+      "category": "TANK",
+      "tier": 3,
+      "cost": 2700,
+      "builds_from": [
+        "mid_chain_vest",
+        "comp_sapphire",
+        "mid_kindlegem"
+      ],
+      "stats": {
+        "armor": 72,
+        "mana": 420,
+        "cdr": 0.2,
+        "hp": 220
+      },
+      "desc": "高物防與高冷卻縮減，克制菜刀隊神鎧。"
+    },
+    {
+      "id": "force_robe",
+      "cn_name": "青冥自然法袍",
+      "category": "TANK",
+      "tier": 3,
+      "cost": 2850,
+      "builds_from": [
+        "mid_negatron",
+        "mid_bami"
+      ],
+      "stats": {
+        "hp": 450,
+        "mr": 72,
+        "ms": 25
+      },
+      "desc": "高魔抗加跑速，追擊法師無所畏懼。"
+    },
+    {
+      "id": "sterak_gauntlet",
+      "cn_name": "霸王血手護腕",
+      "category": "TANK",
+      "tier": 3,
+      "cost": 3050,
+      "builds_from": [
+        "mid_warhammer",
+        "mid_bami"
+      ],
+      "stats": {
+        "ad": 42,
+        "hp": 520,
+        "tenacity": 0.2
+      },
+      "desc": "重裝戰士半肉神裝，團戰不易被秒。"
     },
     {
       "id": "lotus_censer",
-      "cn_name": "百草祈福香爐",
+      "cn_name": "太醫熾熱香爐",
       "category": "SUPPORT",
+      "tier": 3,
       "cost": 2300,
+      "builds_from": [
+        "mid_idol",
+        "comp_tome"
+      ],
       "stats": {
-        "ap": 50,
+        "ap": 55,
         "cdr": 0.15,
         "mana_regen": 4.0
       },
-      "desc": "治療與護盾強化隊友攻速與輸出。"
+      "desc": "強化治療與護盾效果，提升隊友攻速。"
     },
     {
       "id": "imperial_bell",
-      "cn_name": "乾清淨化金鈴",
+      "cn_name": "皇城天子戰鐘",
       "category": "SUPPORT",
+      "tier": 3,
       "cost": 2300,
+      "builds_from": [
+        "mid_kindlegem",
+        "mid_idol"
+      ],
       "stats": {
-        "hp": 250,
-        "mr": 35,
-        "cdr": 0.15,
-        "mana_regen": 3.5
+        "hp": 260,
+        "ap": 45,
+        "cdr": 0.2,
+        "ms": 15
       },
-      "desc": "保護後排核心免遭控制集火。"
+      "desc": "軟輔與開團輔助共用，提升團隊機動與爆發。"
     },
     {
       "id": "lantern_ward",
-      "cn_name": "暖燈守護靈籠",
+      "cn_name": "靈森明燈盾印",
       "category": "SUPPORT",
+      "tier": 3,
       "cost": 2400,
+      "builds_from": [
+        "mid_kindlegem",
+        "comp_cloth",
+        "comp_mantle"
+      ],
       "stats": {
-        "hp": 320,
-        "armor": 30,
-        "mr": 30,
+        "hp": 340,
+        "armor": 32,
+        "mr": 32,
         "cdr": 0.15
       },
-      "desc": "為周圍隊友提供額外護盾與雙防光環。"
+      "desc": "為周邊友軍提供團隊護盾與雙抗保護。"
     },
     {
-      "id": "hunter_knife",
-      "cn_name": "靈林狩獵短刀",
-      "category": "JUNGLE",
-      "cost": 450,
+      "id": "moonstone_jade",
+      "cn_name": "月華生息玉佩",
+      "category": "SUPPORT",
+      "tier": 3,
+      "cost": 2350,
+      "builds_from": [
+        "mid_idol",
+        "comp_ruby"
+      ],
       "stats": {
-        "ad": 12,
-        "lifesteal": 0.08,
-        "ms": 15
+        "hp": 240,
+        "ap": 48,
+        "cdr": 0.18,
+        "mana_regen": 4.5
       },
-      "desc": "打野起手神器，清野吸血並強化重擊傷害。"
+      "desc": "持續作戰為血量最低友軍提供回血支援。"
+    },
+    {
+      "id": "shurelya_drum",
+      "cn_name": "戰鼓疾行號角",
+      "category": "SUPPORT",
+      "tier": 3,
+      "cost": 2300,
+      "builds_from": [
+        "mid_idol",
+        "comp_boots"
+      ],
+      "stats": {
+        "ap": 40,
+        "ms": 30,
+        "cdr": 0.18,
+        "mana_regen": 3.0
+      },
+      "desc": "開團追擊與掩護撤退必備團隊加速戰鼓。"
     },
     {
       "id": "frost_smite_blade",
-      "cn_name": "雪峰追獵寒刃",
+      "cn_name": "寒霜追獵神刃",
       "category": "JUNGLE",
+      "tier": 3,
       "cost": 2650,
+      "builds_from": [
+        "hunter_knife",
+        "mid_warhammer"
+      ],
       "stats": {
         "ad": 55,
-        "as_pct": 0.25,
+        "hp": 250,
         "cdr": 0.15,
-        "ms": 20
+        "lifesteal": 0.12,
+        "ms": 15
       },
-      "desc": "強化重擊可偷取移速，適合抓人型打野。"
+      "desc": "物理打野神裝！升級重擊並強化單挑抓人與續航。"
     },
     {
       "id": "ember_smite_blade",
-      "cn_name": "赤焰焚野重刃",
+      "cn_name": "赤焰灼野聖刀",
       "category": "JUNGLE",
+      "tier": 3,
       "cost": 2700,
+      "builds_from": [
+        "hunter_knife",
+        "mid_dirk"
+      ],
       "stats": {
-        "ad": 48,
-        "hp": 320,
-        "lifesteal": 0.12,
-        "armor_pen": 0.15
+        "ad": 58,
+        "as_pct": 0.3,
+        "armor_pen": 0.2,
+        "lifesteal": 0.1
       },
-      "desc": "強化打野單挑與對小龍／聖獸的斬殺能力。"
+      "desc": "爆發刺客打野神裝！高速清野並大幅提升對小龍/巴龍壓制力。"
+    },
+    {
+      "id": "arcane_smite_orb",
+      "cn_name": "靈淵噬魔野珠",
+      "category": "JUNGLE",
+      "tier": 3,
+      "cost": 2650,
+      "builds_from": [
+        "hunter_knife",
+        "mid_chapter"
+      ],
+      "stats": {
+        "ap": 82,
+        "mana": 320,
+        "cdr": 0.18,
+        "ms": 15
+      },
+      "desc": "法師打野專屬神裝！重擊強化並大幅加速法系清野與抓人。"
+    },
+    {
+      "id": "titan_smite_aegis",
+      "cn_name": "磐石鎮野重盾",
+      "category": "JUNGLE",
+      "tier": 3,
+      "cost": 2650,
+      "builds_from": [
+        "hunter_knife",
+        "mid_bami"
+      ],
+      "stats": {
+        "hp": 560,
+        "armor": 42,
+        "mr": 30,
+        "cdr": 0.12
+      },
+      "desc": "坦克打野專屬神裝！高血雙抗與重擊強化，無傷開團控龍。"
     }
   ]
 }

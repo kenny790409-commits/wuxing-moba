@@ -477,7 +477,58 @@ export function create3DHeroRig(hero) {
   armR.add(weapon3D);
   spine.add(armR);
 
-  // Subtle scale tuning so 3D chibi heroes read vividly on our 42m Blender 3D Rift & ARAM Skybridge!
+  // 3D Live Buff Auras (Blue Buff orbiting ice crystals, Red Buff fiery ring, Baron Buff royal cosmic star halo!)
+  const buffGroup = new THREE.Group();
+  root.add(buffGroup);
+
+  const blueAura = new THREE.Group();
+  blueAura.visible = false;
+  const mBlueOrb = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const orb = new THREE.Mesh(G.octa, mBlueOrb);
+    orb.scale.set(0.20, 0.28, 0.20);
+    orb.position.set(Math.cos(a) * 0.78, 0.95, Math.sin(a) * 0.78);
+    blueAura.add(orb);
+  }
+  buffGroup.add(blueAura);
+
+  const redAura = new THREE.Group();
+  redAura.visible = false;
+  const mRedRing = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  const rTorus = new THREE.Mesh(G.torus, mRedRing);
+  rTorus.rotation.x = Math.PI / 2;
+  rTorus.scale.set(1.45, 1.45, 0.45);
+  rTorus.position.y = 0.22;
+  redAura.add(rTorus);
+  for (let i = 0; i < 2; i++) {
+    const a = i * Math.PI;
+    const sp = new THREE.Mesh(G.octa, mRedRing);
+    sp.scale.set(0.18, 0.26, 0.18);
+    sp.position.set(Math.cos(a) * 0.76, 0.55, Math.sin(a) * 0.76);
+    redAura.add(sp);
+  }
+  buffGroup.add(redAura);
+
+  const baronAura = new THREE.Group();
+  baronAura.visible = false;
+  const mBaronRing = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mBaronGold = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const bRing1 = new THREE.Mesh(G.torus, mBaronRing);
+  bRing1.rotation.x = Math.PI / 2;
+  bRing1.scale.set(1.72, 1.72, 0.42);
+  bRing1.position.y = 0.28;
+  baronAura.add(bRing1);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const gem = new THREE.Mesh(G.octa, i % 2 === 0 ? mBaronGold : mBaronRing);
+    gem.scale.set(0.20, 0.30, 0.20);
+    gem.position.set(Math.cos(a) * 0.92, 0.65, Math.sin(a) * 0.92);
+    baronAura.add(gem);
+  }
+  buffGroup.add(baronAura);
+
+  // Subtle scale tuning so 3D chibi heroes read vividly on our Blender 3D Rift & ARAM Skybridge!
   root.scale.setScalar(0.95);
 
   return {
@@ -494,6 +545,8 @@ export function create3DHeroRig(hero) {
     backRelic,
     weapon3D,
     mountRig,
+    buffGroup,
+    buffs: { blueAura, redAura, baronAura },
     weaponType: app.weapon,
     backRelicType: app.backRelic,
     baseHipsY: hips.position.y,
@@ -648,8 +701,10 @@ export function create3DMonsterRig(monster) {
 
 // -------------------- REAL-TIME 60FPS 3D SKELETAL ANIMATOR --------------------
 
-export function animate3DRig(rig, u, tSec) {
-  const hit = (u.hitFlash || 0) > 0.14;
+export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
+  const hf = u.hitFlash || 0;
+  const hit = hf > 0.12;
+  const pop = hit ? Math.min(1, hf * 3.0) : 0;
 
   // Smooth 360° 3D facing rotation toward movement / attack direction!
   const fx = u.fx !== undefined ? u.fx : (u.team === 0 ? 1 : -1);
@@ -660,6 +715,13 @@ export function animate3DRig(rig, u, tSec) {
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   rig.root.rotation.y += diff * 0.24;
+
+  // Crisp 3D hit recoil squash-and-pop feedback!
+  if (pop > 0) {
+    rig.bodyPivot.scale.set(1 + pop * 0.12, 1 - pop * 0.11, 1 + pop * 0.12);
+  } else {
+    rig.bodyPivot.scale.set(1, 1, 1);
+  }
 
   if (rig.kind === "HERO") {
     const st = u.animState || 0; // 0=IDLE, 1=WALK, 2=ATTACK, 3=CAST
@@ -685,6 +747,27 @@ export function animate3DRig(rig, u, tSec) {
       rig.backRelic.rotation.z = tSec * 1.4;
     } else if (rig.backRelicType === "floating_swords") {
       rig.backRelic.position.y = 0.92 + Math.sin(tSec * 3.5) * 0.09;
+    }
+
+    // Live 3D Buff Auras (Blue Buff / Red Buff / Baron Buff)
+    if (rig.buffs) {
+      const hasBlue = (u.blueBuff || u.buffBlue || 0) > 0;
+      const hasRed = (u.redBuff || u.buffRed || 0) > 0;
+      const hasBaron = (u.baronBuff || u.buffBaron || 0) > 0;
+      rig.buffs.blueAura.visible = hasBlue;
+      rig.buffs.redAura.visible = hasRed;
+      rig.buffs.baronAura.visible = hasBaron;
+      if (hasBlue) {
+        rig.buffs.blueAura.rotation.y = tSec * 2.2;
+        rig.buffs.blueAura.position.y = Math.sin(tSec * 4.0) * 0.07;
+      }
+      if (hasRed) {
+        rig.buffs.redAura.rotation.y = -tSec * 2.6;
+      }
+      if (hasBaron) {
+        rig.buffs.baronAura.rotation.y = tSec * 1.8;
+        rig.buffs.baronAura.position.y = Math.sin(tSec * 3.0) * 0.08;
+      }
     }
 
     // Authentic 3D Attack / Cast / Hit-Recoil skeletal poses!
@@ -715,11 +798,11 @@ export function animate3DRig(rig, u, tSec) {
       rig.armR.position.z = 0;
     }
 
-    // Subtle 3/4 look-toward-camera head bias so cute chibi eyes & faces stay expressive when running sideways!
-    const sinYaw = Math.sin(rig.root.rotation.y);
-    rig.head.rotation.y = -sinYaw * 0.42;
+    // Camera-yaw aware 3/4 chibi face bias so eyes stay expressive in BOTH 3-Lane and 36° ARAM angles!
+    const relYaw = rig.root.rotation.y - cameraYawRad;
+    rig.head.rotation.y = -Math.sin(relYaw) * 0.42;
 
-    // Classic 3D knockback lean on hit (like screenshot!)
+    // Classic 3D knockback lean on hit
     rig.bodyPivot.rotation.x = hit ? -0.32 : 0;
   } else if (rig.kind === "MINION") {
     const w = Math.sin(tSec * 10.5 + (u.bob || 0));
@@ -728,7 +811,7 @@ export function animate3DRig(rig, u, tSec) {
     rig.legR.rotation.x = -w * 0.65;
     rig.armL.rotation.x = -w * 0.55;
     rig.armR.rotation.x = w * 0.55;
-    // Dramatic wooden golem knockback tumble just like user's reference screenshot!
+    // Dramatic wooden golem knockback tumble
     rig.bodyPivot.rotation.x = hit ? -0.45 : 0.08;
     rig.bodyPivot.rotation.z = hit ? 0.22 : Math.sin(tSec * 6 + (u.bob || 0)) * 0.06;
   } else if (rig.kind === "JUNGLE") {

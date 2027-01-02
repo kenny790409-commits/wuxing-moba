@@ -34,9 +34,14 @@ def main():
     items = i_doc["items"]
     assert len(heroes) == 200, f"Expected 200 heroes, found {len(heroes)}"
     assert len(factions) == 8, f"Expected 8 factions, found {len(factions)}"
-    assert len(items) == 33, f"Expected 33 items (incl. 3 Jungle), found {len(items)}"
+    assert len(items) == 72, f"Expected 72 items (T1/T2/T3 recipe tree), found {len(items)}"
     jungle_items = [it for it in items if it["category"] == "JUNGLE"]
-    assert len(jungle_items) == 3, f"Expected 3 Jungle items, found {len(jungle_items)}"
+    assert len(jungle_items) == 5, f"Expected 5 Jungle items, found {len(jungle_items)}"
+    item_by_id = {it["id"]: it for it in items}
+    for it in items:
+        for dep in it.get("builds_from", []):
+            assert dep in item_by_id, f"Broken builds_from '{dep}' in {it['id']}"
+            assert item_by_id[dep]["tier"] < it["tier"], f"Invalid tier ordering {dep} -> {it['id']}"
 
     # 2. Check SkillEngine.gd covers every active pattern
     skill_engine_src = (GODOT / "scripts/combat/SkillEngine.gd").read_text(encoding="utf-8")

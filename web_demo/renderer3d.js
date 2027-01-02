@@ -17,6 +17,7 @@ import {
   create3DMinionRig,
   create3DMonsterRig,
   animate3DRig,
+  setRigStealth,
 } from "./rig3d.js";
 
 const PIXEL_OUTLINE_VERT = /* glsl */ `
@@ -227,6 +228,8 @@ export class WuXing3DRenderer {
     this.geoPillar = new THREE.CylinderGeometry(0.82, 1.0, 1.0, 16, 1, true);
     this.geoSphere = new THREE.SphereGeometry(1, 10, 8);
     this.geoBeam = new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true);
+    this.geoBox = new THREE.BoxGeometry(1, 1, 1);
+    this.geoCone = new THREE.ConeGeometry(0.5, 1, 6);
     this.matShadow = new THREE.MeshBasicMaterial({
       color: 0x050912,
       transparent: true,
@@ -605,6 +608,191 @@ export class WuXing3DRenderer {
     return entry;
   }
 
+  _renderUltSpec(z, pos, r3, prog, groundY, addVfx) {
+    const a = Math.max(0, 1 - Math.pow(prog, 1.65));
+    const fac = z.faction || "metal_snowblade";
+    const baseCol = new THREE.Color(z.col || "#7be3ff");
+    const mkMat = (col, op, dbl = true) => {
+      const m = new THREE.MeshBasicMaterial({
+        color: col, transparent: true, opacity: Math.max(0, Math.min(1, op)),
+        side: dbl ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      m._ephemeral = true;
+      return m;
+    };
+
+    // Universal dramatic ground seal + expanding shockwave
+    const outerRing = new THREE.Mesh(this.geoRing, mkMat(baseCol, a * 0.9));
+    outerRing.rotation.set(-Math.PI / 2, 0, prog * 3.5);
+    outerRing.position.set(pos.x, groundY + 0.08, pos.z);
+    outerRing.scale.setScalar(r3 * (0.45 + prog * 0.95));
+    addVfx(outerRing);
+
+    if (fac === "metal_snowblade") {
+      // 【金・雪劍宗】巨型天降冰霜巨劍 + 六柄環繞飛劍！
+      const drop = Math.min(1, prog / 0.34);
+      const ease = 1 - Math.pow(1 - drop, 3);
+      const swordY = groundY + (1 - ease) * 9.5 + 1.85;
+      const blade = new THREE.Mesh(this.geoBox, mkMat(0xbae6fd, a * 0.95, false));
+      blade.position.set(pos.x, swordY, pos.z);
+      blade.scale.set(0.55, 3.6, 0.18);
+      addVfx(blade);
+      const tip = new THREE.Mesh(this.geoCone, mkMat(0xffffff, a, false));
+      tip.position.set(pos.x, swordY - 2.25, pos.z);
+      tip.rotation.x = Math.PI;
+      tip.scale.set(0.65, 1.0, 0.25);
+      addVfx(tip);
+      const guard = new THREE.Mesh(this.geoBox, mkMat(0xfacc15, a * 0.95, false));
+      guard.position.set(pos.x, swordY + 1.9, pos.z);
+      guard.scale.set(1.55, 0.24, 0.32);
+      addVfx(guard);
+      // 6 orbiting flying frost swords
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + prog * 4.5;
+        const rad = r3 * (0.45 + prog * 0.55);
+        const sw = new THREE.Mesh(this.geoCone, mkMat(0x7dd3fc, a * 0.9, false));
+        sw.position.set(pos.x + Math.cos(ang) * rad, groundY + 1.2 + Math.sin(prog * 8 + i) * 0.35, pos.z + Math.sin(ang) * rad);
+        sw.rotation.set(Math.PI, -ang, 0.35);
+        sw.scale.set(0.32, 1.45, 0.18);
+        addVfx(sw);
+      }
+    } else if (fac === "water_pagoda") {
+      // 【水・青蓮水閣】八瓣盛開青蓮法陣 + 雙層螺旋水柱！
+      const bloom = Math.min(1, prog * 2.4);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + prog * 1.4;
+        const distP = r3 * 0.48 * bloom;
+        const pet = new THREE.Mesh(this.geoCone, mkMat(i % 2 === 0 ? 0x38bdf8 : 0x5eead4, a * 0.85, false));
+        pet.position.set(pos.x + Math.cos(ang) * distP, groundY + 0.45 * bloom, pos.z + Math.sin(ang) * distP);
+        pet.rotation.order = "YXZ";
+        pet.rotation.y = -ang + Math.PI / 2;
+        pet.rotation.x = 0.72 * bloom;
+        pet.scale.set(0.75, 1.45 * bloom, 0.22);
+        addVfx(pet);
+      }
+      const pil = new THREE.Mesh(this.geoPillar, mkMat(0x7dd3fc, a * 0.42));
+      pil.position.set(pos.x, groundY + 2.1, pos.z);
+      pil.scale.set(r3 * 0.45, 4.2, r3 * 0.45);
+      addVfx(pil);
+    } else if (fac === "wood_worldtree") {
+      // 【木・古樹靈森】六根翡翠建木靈柱破土 + 生命花環！
+      const rise = Math.min(1, prog * 3.0);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.3;
+        const rad = r3 * 0.78;
+        const h = (1.8 + (i % 2) * 0.9) * rise;
+        const spire = new THREE.Mesh(this.geoCone, mkMat(i % 2 === 0 ? 0x4ade80 : 0x86efac, a * 0.92, false));
+        spire.position.set(pos.x + Math.cos(ang) * rad, groundY + h * 0.5, pos.z + Math.sin(ang) * rad);
+        spire.scale.set(0.55, h, 0.55);
+        addVfx(spire);
+      }
+      const crown = new THREE.Mesh(this.geoStarRing, mkMat(0xfef08a, a * 0.85));
+      crown.rotation.set(-Math.PI / 2, 0, -prog * 3.2);
+      crown.position.set(pos.x, groundY + 0.3 + prog * 1.4, pos.z);
+      crown.scale.setScalar(r3 * 0.85);
+      addVfx(crown);
+    } else if (fac === "fire_caldera") {
+      // 【火・赤焰熔域】赤炎天隕流星墜落 + 雙層熔岩爆裂柱！
+      if (prog < 0.36) {
+        const t = prog / 0.36;
+        const meteor = new THREE.Mesh(this.geoSphere, mkMat(0xf97316, 0.96, false));
+        meteor.position.set(pos.x + (1 - t) * 4.5, groundY + (1 - t) * 10.5 + 0.6, pos.z - (1 - t) * 3.0);
+        meteor.scale.setScalar(0.85 + t * 0.45);
+        addVfx(meteor);
+        const core = new THREE.Mesh(this.geoSphere, mkMat(0xfef08a, 1.0, false));
+        core.position.copy(meteor.position);
+        core.scale.setScalar(0.48);
+        addVfx(core);
+      } else {
+        const bProg = (prog - 0.36) / 0.64;
+        const bA = Math.max(0, 1 - bProg);
+        const pil = new THREE.Mesh(this.geoPillar, mkMat(0xef4444, bA * 0.55));
+        pil.position.set(pos.x, groundY + 2.4, pos.z);
+        pil.scale.set(r3 * (0.55 + bProg * 0.4), 4.8, r3 * (0.55 + bProg * 0.4));
+        addVfx(pil);
+        const shock = new THREE.Mesh(this.geoRing, mkMat(0xfacc15, bA * 0.95));
+        shock.rotation.x = -Math.PI / 2;
+        shock.position.set(pos.x, groundY + 0.2, pos.z);
+        shock.scale.setScalar(r3 * (0.4 + bProg * 1.15));
+        addVfx(shock);
+      }
+    } else if (fac === "earth_pyramid") {
+      // 【土・黃金古殿】五座黃金方尖碑拔地而起 + 大地裂震波！
+      const rise = Math.min(1, prog * 3.2);
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const rad = r3 * 0.72;
+        const h = 2.6 * rise;
+        const mono = new THREE.Mesh(this.geoBox, mkMat(0xf59e0b, a * 0.92, false));
+        mono.position.set(pos.x + Math.cos(ang) * rad, groundY + h * 0.5, pos.z + Math.sin(ang) * rad);
+        mono.rotation.y = -ang;
+        mono.scale.set(0.55, h, 0.55);
+        addVfx(mono);
+        const cap = new THREE.Mesh(this.geoCone, mkMat(0xfef08a, a * 0.95, false));
+        cap.position.set(pos.x + Math.cos(ang) * rad, groundY + h + 0.35, pos.z + Math.sin(ang) * rad);
+        cap.scale.set(0.62, 0.75, 0.62);
+        addVfx(cap);
+      }
+    } else if (fac === "mortal_citadel") {
+      // 【人・青瓦古城】皇城御前赤金戰旗光柱 + 四方龍鱗戰印！
+      const pil = new THREE.Mesh(this.geoPillar, mkMat(0xf43f5e, a * 0.45));
+      pil.position.set(pos.x, groundY + 2.5, pos.z);
+      pil.scale.set(0.75, 5.0, 0.75);
+      addVfx(pil);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + prog * 3.2;
+        const rad = r3 * 0.8;
+        const seal = new THREE.Mesh(this.geoBox, mkMat(0xfacc15, a * 0.92, false));
+        seal.position.set(pos.x + Math.cos(ang) * rad, groundY + 1.15, pos.z + Math.sin(ang) * rad);
+        seal.rotation.set(0, -ang, 0.25);
+        seal.scale.set(0.45, 1.35, 0.14);
+        addVfx(seal);
+      }
+      const cres = new THREE.Mesh(this.geoCrescent, mkMat(0xfda4af, a * 0.92));
+      cres.rotation.set(-Math.PI / 2, 0, prog * 7.5);
+      cres.position.set(pos.x, groundY + 0.65, pos.z);
+      cres.scale.setScalar(r3 * 0.95);
+      addVfx(cres);
+    } else if (fac === "abyss_maelstrom") {
+      // 【溟・滄溟漩渦】三層深海漩渦水龍捲 + 三道海雷狂劈！
+      for (let k = 0; k < 3; k++) {
+        const ring = new THREE.Mesh(this.geoRing, mkMat(k === 1 ? 0x67e8f9 : 0x0ea5e9, a * 0.85));
+        ring.rotation.set(-Math.PI / 2, 0, (k % 2 === 0 ? 1 : -1) * prog * (5 + k * 2));
+        ring.position.set(pos.x, groundY + 0.35 + k * 1.15, pos.z);
+        ring.scale.setScalar(r3 * (0.45 + k * 0.32));
+        addVfx(ring);
+      }
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2 + prog * 2.5;
+        const rad = r3 * 0.68;
+        const bolt = new THREE.Mesh(this.geoBeam, mkMat(0xe0f2fe, a * 0.95, false));
+        bolt.position.set(pos.x + Math.cos(ang) * rad, groundY + 2.4, pos.z + Math.sin(ang) * rad);
+        bolt.scale.set(1.8, 4.8, 1.8);
+        addVfx(bolt);
+      }
+    } else {
+      // 【玄・天機散修】太極八卦星斗陣 + 八張環繞符籙 + 天降紫金神光！
+      const star = new THREE.Mesh(this.geoStarRing, mkMat(0xd8b4fe, a * 0.95));
+      star.rotation.set(-Math.PI / 2, 0, -prog * 4.2);
+      star.position.set(pos.x, groundY + 0.16, pos.z);
+      star.scale.setScalar(r3 * 0.92);
+      addVfx(star);
+      const beam = new THREE.Mesh(this.geoPillar, mkMat(0xc084fc, a * 0.48));
+      beam.position.set(pos.x, groundY + 2.8, pos.z);
+      beam.scale.set(r3 * 0.38, 5.6, r3 * 0.38);
+      addVfx(beam);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + prog * 3.8;
+        const rad = r3 * 0.85;
+        const tal = new THREE.Mesh(this.geoBox, mkMat(i % 2 === 0 ? 0xfacc15 : 0xe879f9, a * 0.92, false));
+        tal.position.set(pos.x + Math.cos(ang) * rad, groundY + 0.9 + Math.sin(prog * 7 + i) * 0.4, pos.z + Math.sin(ang) * rad);
+        tal.rotation.y = -ang + Math.PI / 2;
+        tal.scale.set(0.32, 0.72, 0.08);
+        addVfx(tal);
+      }
+    }
+  }
+
   _syncVfx(match) {
     for (const m of this.vfxMeshes) {
       this.vfxGroup.remove(m);
@@ -631,9 +819,33 @@ export class WuXing3DRenderer {
       addVfx(m);
     });
 
+    // 0. Nearby Brush Stealth Perimeter Rings (lights up bright emerald when player hides inside!)
+    if (match.cfg && match.cfg.brushes && match.player) {
+      match.cfg.brushes.forEach((b) => {
+        const dP = Math.hypot(b.x - match.player.x, b.y - match.player.y);
+        if (dP > 1350) return;
+        const inside = match.player.inBrush === b.id;
+        const mat = new THREE.MeshBasicMaterial({
+          color: inside ? 0x34d399 : 0x22c55e,
+          transparent: true,
+          opacity: inside ? (0.48 + Math.sin(tSec * 5) * 0.12) : 0.22,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        mat._ephemeral = true;
+        const ring = new THREE.Mesh(this.geoRing, mat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.copy(this.g2w(b.x, b.y, groundY + 0.04));
+        ring.scale.setScalar(b.r / 100.0);
+        addVfx(ring);
+      });
+    }
+
     // 1. Hero Recall Portal Rings + Rising Teleport Light Pillar!
     match.heroes.forEach((h) => {
       if (!h.alive || !h.recalling) return;
+      if (h.team !== match.player.team && h.hiddenFromEnemy) return;
       const pos = this.g2w(h.x, h.y, groundY);
       const prog = Math.min(1, Math.max(0, (4 - (h.recallTimer || 0)) / 4));
       const mOuter = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -745,6 +957,8 @@ export class WuXing3DRenderer {
         run.position.set(pos.x, groundY + 0.12 + prog * 1.6, pos.z);
         run.scale.setScalar(0.75 + prog * 0.95);
         addVfx(run);
+      } else if (z.kind === "ULT_SPEC") {
+        this._renderUltSpec(z, pos, r3, prog, groundY, addVfx);
       } else {
         const gridTex = this._getPixelAoETexture(hexStr);
         const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
@@ -937,7 +1151,14 @@ export class WuXing3DRenderer {
     allUnits.forEach((u) => {
       aliveSet.add(u);
       const entry = this._getOrCreateUnitRig(u);
-      entry.container.visible = true;
+      const hiddenEnemy = u.kind === "HERO" && u.team !== match.player.team && !!u.hiddenFromEnemy;
+      entry.container.visible = !hiddenEnemy;
+      if (hiddenEnemy) return;
+
+      if (u.kind === "HERO") {
+        const translucent = !!(u.stealthed && ((u.brushRevealTimer || 0) <= 0 || (u.status && u.status.stealth > 0)));
+        setRigStealth(entry.rig, translucent);
+      }
 
       let elev = 0.06 * this.worldScale;
       if (this.mode === "THREE_LANE") {
@@ -978,10 +1199,15 @@ export class WuXing3DRenderer {
     this.mapGroup.visible = false;
     this.vfxGroup.visible = false;
     this.ambientGroup.visible = false;
+    const hiddenForOutline = [];
     for (const entry of this.unitRigs.values()) {
       entry.shadowMesh.visible = false;
       if (entry.ringMesh) entry.ringMesh.visible = false;
       if (entry.rig && entry.rig.buffGroup) entry.rig.buffGroup.visible = false;
+      if (entry.rig && entry.rig._isStealth && entry.container.visible) {
+        entry.container.visible = false;
+        hiddenForOutline.push(entry);
+      }
     }
 
     this.renderer.setRenderTarget(this.rtUnit);
@@ -998,6 +1224,9 @@ export class WuXing3DRenderer {
       entry.shadowMesh.visible = true;
       if (entry.ringMesh) entry.ringMesh.visible = true;
       if (entry.rig && entry.rig.buffGroup) entry.rig.buffGroup.visible = true;
+    }
+    for (const entry of hiddenForOutline) {
+      entry.container.visible = true;
     }
 
     // Pass 2: Full-Screen NearestFilter Composite + 1px Dark Outline!

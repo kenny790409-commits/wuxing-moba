@@ -528,6 +528,16 @@ export function create3DHeroRig(hero) {
   }
   buffGroup.add(baronAura);
 
+  const stealthAura = new THREE.Group();
+  stealthAura.visible = false;
+  const mStealthRing = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+  const sRing = new THREE.Mesh(G.torus, mStealthRing);
+  sRing.rotation.x = Math.PI / 2;
+  sRing.scale.set(1.55, 1.55, 0.35);
+  sRing.position.y = 0.16;
+  stealthAura.add(sRing);
+  buffGroup.add(stealthAura);
+
   // Subtle scale tuning so 3D chibi heroes read vividly on our Blender 3D Rift & ARAM Skybridge!
   root.scale.setScalar(0.95);
 
@@ -546,7 +556,9 @@ export function create3DHeroRig(hero) {
     weapon3D,
     mountRig,
     buffGroup,
-    buffs: { blueAura, redAura, baronAura },
+    buffs: { blueAura, redAura, baronAura, stealthAura },
+    _isStealth: false,
+    _clonedMats: false,
     weaponType: app.weapon,
     backRelicType: app.backRelic,
     baseHipsY: hips.position.y,
@@ -768,6 +780,14 @@ export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
         rig.buffs.baronAura.rotation.y = tSec * 1.8;
         rig.buffs.baronAura.position.y = Math.sin(tSec * 3.0) * 0.08;
       }
+      if (rig.buffs.stealthAura) {
+        rig.buffs.stealthAura.visible = !!rig._isStealth;
+        if (rig._isStealth) {
+          rig.buffs.stealthAura.rotation.y = tSec * 1.4;
+          const sc = 1.0 + Math.sin(tSec * 4.5) * 0.06;
+          rig.buffs.stealthAura.scale.set(sc, 1, sc);
+        }
+      }
     }
 
     // Authentic 3D Attack / Cast / Hit-Recoil skeletal poses!
@@ -826,3 +846,27 @@ export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
     if (rig.orbRing) rig.orbRing.rotation.y = tSec * 1.8;
   }
 }
+
+export function setRigStealth(rig, isStealth) {
+  if (!rig || rig.kind !== "HERO") return;
+  const flag = !!isStealth;
+  if (rig._isStealth === flag) return;
+  rig._isStealth = flag;
+  if (!rig._clonedMats) {
+    rig._clonedMats = true;
+    rig.bodyPivot.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        obj.material = obj.material.clone();
+      }
+    });
+  }
+  rig.bodyPivot.traverse((obj) => {
+    if (obj.isMesh && obj.material) {
+      obj.material.transparent = flag;
+      obj.material.opacity = flag ? 0.44 : 1.0;
+      obj.material.depthWrite = !flag;
+      obj.material.needsUpdate = true;
+    }
+  });
+}
+

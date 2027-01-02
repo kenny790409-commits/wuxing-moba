@@ -43,27 +43,150 @@
       touch-action: none;
     }
 
-    /* ==================== LOBBY SCREEN (Mobile-First + Desktop) ==================== */
-    #lobby-screen {
+    /* ==================== STAGE 1: MAIN MENU / HOME SCREEN ==================== */
+    #home-screen {
       position: fixed; inset: 0; display: flex; flex-direction: column;
-      background: linear-gradient(180deg, rgba(6,12,20,0.72), rgba(6,12,20,0.96)),
-                  url('godot_project/assets/concept/moba_battlefield_concept.jpg') center/cover no-repeat;
+      background:
+        radial-gradient(circle at 22% 35%, rgba(14, 165, 233, 0.22), transparent 52%),
+        radial-gradient(circle at 80% 70%, rgba(200, 155, 60, 0.22), transparent 52%),
+        linear-gradient(135deg, rgba(5, 11, 20, 0.78), rgba(7, 15, 26, 0.94)),
+        url('godot_project/assets/concept/moba_battlefield_concept.jpg') center/cover no-repeat;
+      z-index: 25; overflow: hidden;
+      padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+    }
+    .home-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 18px;
+      background: linear-gradient(180deg, rgba(6, 13, 22, 0.92), rgba(6, 13, 22, 0.35));
+      border-bottom: 1px solid rgba(200, 155, 60, 0.38);
+    }
+    .home-brand-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+      border-radius: 14px; font-size: 11px; font-weight: 900; color: #fde68a;
+      background: rgba(200, 155, 60, 0.16); border: 1px solid rgba(200, 155, 60, 0.6);
+    }
+    .home-specs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .home-spec-chip {
+      padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 700;
+      color: #bae6fd; background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(56, 189, 248, 0.38);
+    }
+    .home-stage {
+      flex: 1; min-height: 0; display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px;
+      align-items: center; padding: 14px 28px; max-width: 1160px; width: 100%; margin: 0 auto;
+    }
+    .home-hero-col { display: flex; flex-direction: column; gap: 10px; }
+    .home-kicker { font-size: 11px; font-weight: 900; color: var(--blue); letter-spacing: 2px; text-transform: uppercase; }
+    .home-title {
+      margin: 0; font-size: clamp(24px, 3.8vw, 44px); font-weight: 900; line-height: 1.12;
+      background: linear-gradient(180deg, #fff8dc, #e5b95c 60%, #b58025);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85));
+    }
+    .home-sub { margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.45; max-width: 440px; }
+    .home-showcase {
+      display: flex; align-items: center; gap: 8px; margin-top: 4px;
+      padding: 8px 10px; border-radius: 12px;
+      background: rgba(8, 17, 29, 0.82); border: 1px solid rgba(200, 155, 60, 0.42);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+    .home-show-strip { display: flex; gap: 6px; }
+    .home-show-ava {
+      width: 46px; height: 46px; padding: 2px; border-radius: 9px; cursor: pointer;
+      background: radial-gradient(circle, rgba(200,155,60,0.22), rgba(9,18,28,0.92));
+      border: 1.5px solid rgba(200,155,60,0.4); transition: transform 0.12s, border-color 0.12s;
+    }
+    .home-show-ava.active { border-color: #fef08a; transform: translateY(-2px); box-shadow: 0 0 12px rgba(250,204,21,0.5); }
+    .home-show-ava img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+    .home-show-info { flex: 1; min-width: 0; }
+    .home-show-info b { display: block; font-size: 13px; color: var(--gold-hi); }
+    .home-show-info span { display: block; font-size: 10px; color: var(--blue); margin-top: 2px; }
+
+    .home-action-col {
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 14px; border-radius: 14px;
+      background: rgba(8, 16, 28, 0.88); border: 1.5px solid rgba(200, 155, 60, 0.55);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72);
+    }
+    .home-sec-lbl { font-size: 11px; font-weight: 900; color: #fde68a; letter-spacing: 0.6px; }
+    .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-card {
+      text-align: left; padding: 10px 11px; border-radius: 10px; display: flex; flex-direction: column; gap: 4px;
+      background: rgba(255,255,255,0.03); border: 1.5px solid rgba(148,163,184,0.3);
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+    .mode-card .mc-title { font-size: 13px; font-weight: 900; color: #f8fafc; }
+    .mode-card .mc-desc { font-size: 10px; color: var(--muted); line-height: 1.35; }
+    .mode-card .mc-tag { font-size: 9px; font-weight: 900; color: #7dd3fc; }
+    .mode-card.active-3lane {
+      border-color: #38bdf8; background: linear-gradient(180deg, rgba(14,165,233,0.22), rgba(8,36,56,0.75));
+      box-shadow: 0 0 16px rgba(56,189,248,0.3);
+    }
+    .mode-card.active-aram {
+      border-color: #c084fc; background: linear-gradient(180deg, rgba(147,51,234,0.26), rgba(46,16,101,0.75));
+      box-shadow: 0 0 16px rgba(192,132,252,0.32);
+    }
+    .diff-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .diff-pill {
+      padding: 6px 8px; border-radius: 8px; font-size: 11px; font-weight: 800;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.3); color: #cbd5e1;
+    }
+    .diff-pill.active {
+      background: linear-gradient(180deg, rgba(200,155,60,0.34), rgba(120,86,20,0.55));
+      border-color: #fef08a; color: #fef08a;
+    }
+    .home-enter-btn {
+      width: 100%; padding: 12px 16px; border-radius: 10px; font-size: 16px; font-weight: 900;
+      background: linear-gradient(180deg, #f0bd52, #a8761d); color: #09121c;
+      border: 2px solid #fef08a; box-shadow: 0 0 24px rgba(234, 179, 8, 0.5);
+      letter-spacing: 0.6px;
+    }
+
+    /* ==================== STAGE 2: PRE-MATCH STAGING & CHAMPION SELECT LOBBY ==================== */
+    #lobby-screen {
+      position: fixed; inset: 0; display: none; flex-direction: column;
+      background:
+        radial-gradient(circle at 18% 20%, rgba(14, 165, 233, 0.16), transparent 48%),
+        radial-gradient(circle at 82% 80%, rgba(232, 64, 87, 0.14), transparent 48%),
+        linear-gradient(180deg, rgba(6,12,20,0.82), rgba(6,12,20,0.97)),
+        url('godot_project/assets/concept/moba_battlefield_concept.jpg') center/cover no-repeat;
       z-index: 20; overflow: hidden;
       padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
     }
     .lobby-header {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; padding: 10px 14px;
-      background: linear-gradient(180deg, rgba(10,20,32,0.96), rgba(8,14,22,0.92));
-      border-bottom: 2px solid var(--gold);
-      box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 12px;
+      background: linear-gradient(180deg, rgba(9,18,30,0.97), rgba(7,14,22,0.94));
+      border-bottom: 1.5px solid var(--gold);
+      box-shadow: 0 4px 18px rgba(0,0,0,0.6);
+      flex-shrink: 0;
     }
-    .title-block h1 { margin: 0; font-size: clamp(15px, 2.2vw, 24px); color: var(--gold-hi); letter-spacing: 0.5px; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
-    .title-block p { margin: 2px 0 0; font-size: 11px; color: #a0b4c8; }
-    .top-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .lobby-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .lobby-mode-pill {
+      padding: 4px 9px; border-radius: 14px; font-size: 11px; font-weight: 900; white-space: nowrap;
+      background: rgba(14,165,233,0.18); border: 1px solid #38bdf8; color: #bae6fd;
+    }
+    .lobby-mode-pill.aram { background: rgba(147,51,234,0.28); border-color: #d8b4fe; color: #f3e8ff; }
+
+    /* Live 5v5 Staging Matchup Strip in Header */
+    .draft-vs-bar {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 8px; border-radius: 10px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(200,155,60,0.35);
+    }
+    .draft-team-row { display: flex; align-items: center; gap: 3px; }
+    .draft-slot {
+      width: 28px; height: 28px; border-radius: 6px; overflow: hidden; position: relative;
+      border: 1.5px solid rgba(56,189,248,0.65); background: #0c1724; flex-shrink: 0;
+    }
+    .draft-slot.red { border-color: rgba(244,63,94,0.65); }
+    .draft-slot.me { border: 2px solid #fde047; box-shadow: 0 0 8px rgba(250,204,21,0.65); }
+    .draft-slot img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+    .draft-vs-badge { font-size: 10px; font-weight: 900; color: var(--gold-hi); padding: 0 2px; }
+
+    .top-controls { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
     button, select, input {
       font-family: inherit; border-radius: 7px; border: 1px solid var(--border);
-      background: linear-gradient(180deg, #162436, #0d1722); color: var(--text); padding: 7px 11px; font-size: 13px;
+      background: linear-gradient(180deg, #162436, #0d1722); color: var(--text); padding: 6px 10px; font-size: 12px;
     }
     button { cursor: pointer; transition: transform 0.08s, filter 0.15s; font-weight: 700; }
     button:hover { filter: brightness(1.16); border-color: #f0e6d2; }
@@ -71,75 +194,97 @@
     button.primary { background: linear-gradient(180deg, #0d5c75, #083a4d); border-color: #0ac8b9; color: #e0f7fa; }
     button.aram-btn { background: linear-gradient(180deg, #6b21a8, #4c1d95); border-color: #d8b4fe; color: #fff; }
     button.start-btn {
-      background: linear-gradient(180deg, #e0ad48, #9e7222); color: #09121c;
-      border: 2px solid #f5e2b8; font-size: 14px; padding: 8px 18px; font-weight: 900;
-      box-shadow: 0 0 18px rgba(200, 155, 60, 0.45);
+      background: linear-gradient(180deg, #e8b850, #9e7222); color: #09121c;
+      border: 2px solid #fef08a; font-size: 13px; padding: 7px 14px; font-weight: 900;
+      box-shadow: 0 0 18px rgba(200, 155, 60, 0.48);
     }
     .lobby-body {
-      flex: 1; display: grid; grid-template-columns: 1fr 330px; gap: 10px;
-      padding: 10px 14px; min-height: 0; overflow: hidden;
+      flex: 1; display: grid; grid-template-columns: 1fr 330px; gap: 8px;
+      padding: 8px 12px; min-height: 0; overflow: hidden;
     }
     .roster-pane {
       display: flex; flex-direction: column; min-height: 0;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px;
     }
-    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; align-items: center; }
-    .filter-bar input { flex: 1; min-width: 120px; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
+    .filter-bar input { flex: 1; min-width: 110px; }
     #aram-bar {
       display: none; flex-wrap: wrap; gap: 6px; align-items: center;
-      margin-bottom: 7px; padding: 6px 8px; border-radius: 8px;
+      margin-bottom: 6px; padding: 5px 8px; border-radius: 8px;
       background: rgba(107, 33, 168, 0.28); border: 1px solid rgba(216, 180, 254, 0.55);
     }
     #hero-grid {
       flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; padding-right: 4px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px; padding-right: 3px;
     }
     .hero-card {
-      display: flex; flex-direction: column; align-items: center; padding: 6px 3px;
+      display: flex; flex-direction: column; align-items: center; padding: 5px 3px;
       border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(200,155,60,0.22);
       cursor: pointer; transition: border-color 0.12s, background 0.12s, transform 0.1s;
     }
-    .hero-card.selected { border: 2px solid #f0e6d2; background: rgba(200, 155, 60, 0.26); box-shadow: 0 0 12px rgba(200,155,60,0.35); }
+    .hero-card.selected { border: 2px solid #fef08a; background: rgba(200, 155, 60, 0.26); box-shadow: 0 0 12px rgba(200,155,60,0.38); }
     .hero-card img, .pix-art, #det-img, #hud-portrait { image-rendering: pixelated; image-rendering: crisp-edges; }
-    .hero-card img { width: 54px; height: 54px; object-fit: contain; border-radius: 6px; border: 1px solid rgba(200,155,60,0.45); }
-    .hero-card .hname { font-size: 11px; margin-top: 3px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+    .hero-card img { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; border: 1px solid rgba(200,155,60,0.45); }
+    .hero-card .hname { font-size: 10px; margin-top: 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; font-weight: 700; }
     .hero-card .hrole { font-size: 9px; color: var(--muted); }
-    .badge-anim { font-size: 8px; background: var(--gold); color: #09121c; border-radius: 4px; padding: 0 4px; font-weight: 800; margin-top: 2px; }
+    .badge-anim { font-size: 8px; background: var(--gold); color: #09121c; border-radius: 4px; padding: 0 4px; font-weight: 900; margin-top: 1px; }
 
     #hero-detail {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px; display: flex; flex-direction: column; overflow-y: auto;
+      padding: 9px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto;
       -webkit-overflow-scrolling: touch; touch-action: pan-y;
     }
-    .detail-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
-    .detail-head img { width: 68px; height: 68px; object-fit: contain; background: radial-gradient(circle, rgba(200,155,60,0.22), rgba(9,18,28,0.9)); border-radius: 10px; border: 2px solid var(--gold); flex-shrink: 0; }
-    .detail-head h2 { margin: 0; font-size: 16px; color: var(--gold-hi); }
-    .detail-meta { font-size: 11px; color: var(--blue); margin-top: 2px; }
-    .detail-lore { font-size: 11px; color: var(--muted); margin: 3px 0 6px; line-height: 1.4; }
-    .skill-item {
-      margin-bottom: 5px; padding: 5px 7px; border-radius: 6px;
-      background: rgba(255,255,255,0.04); border-left: 3px solid var(--gold); font-size: 11px; line-height: 1.35;
+    .detail-head { display: flex; gap: 9px; align-items: center; }
+    .detail-head img { width: 60px; height: 60px; object-fit: contain; background: radial-gradient(circle, rgba(200,155,60,0.24), rgba(9,18,28,0.92)); border-radius: 10px; border: 2px solid var(--gold); flex-shrink: 0; }
+    .detail-head h2 { margin: 0; font-size: 14px; color: var(--gold-hi); }
+    .detail-meta { font-size: 10px; color: var(--blue); margin-top: 2px; }
+    .det-stat-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .det-sbar { background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.2); border-radius: 6px; padding: 3px 6px; font-size: 10px; }
+    .det-sbar-top { display: flex; justify-content: space-between; color: #cbd5e1; margin-bottom: 2px; }
+    .det-sbar-track { height: 4px; border-radius: 2px; background: #0f172a; overflow: hidden; }
+    .det-sbar-fill { height: 100%; border-radius: 2px; }
+    .detail-lore { font-size: 10px; color: var(--muted); line-height: 1.35; }
+    .det-skill-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .det-sk-tab {
+      display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px;
+      border-radius: 7px; background: rgba(255,255,255,0.04); border: 1.5px solid rgba(200,155,60,0.3);
     }
-    .skill-item b { color: #f5d88e; }
-    .skill-item .cd { color: var(--blue); font-size: 10px; margin-left: 4px; }
+    .det-sk-tab.active { border-color: #fef08a; background: rgba(200,155,60,0.24); box-shadow: 0 0 8px rgba(250,204,21,0.3); }
+    .det-sk-tab img { width: 28px; height: 28px; border-radius: 5px; image-rendering: pixelated; }
+    .det-sk-tab span { font-size: 9px; font-weight: 900; color: #fde68a; }
+    #det-skill-preview {
+      padding: 7px 8px; border-radius: 8px; background: rgba(255,255,255,0.04);
+      border-left: 3px solid var(--gold); font-size: 11px; line-height: 1.38; flex: 1; min-height: 76px;
+    }
 
-    /* Mobile Phone / Tablet Lobby Optimization */
+    /* Mobile Phone / Tablet Home & Lobby Optimization */
     @media (max-width: 900px) {
-      .lobby-header { padding: 7px 10px; gap: 6px; }
-      .title-block p { display: none; }
-      .top-controls button, .top-controls select { padding: 6px 9px; font-size: 12px; }
+      .home-stage { grid-template-columns: 1fr; padding: 10px 14px; gap: 10px; overflow-y: auto; }
+      .home-specs { display: none; }
+      .draft-vs-bar { display: none; }
       .lobby-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding: 6px 8px; gap: 6px; }
-      #hero-detail { max-height: 165px; padding: 8px; }
-      .detail-head img { width: 52px; height: 52px; }
+      #hero-detail { max-height: 185px; padding: 7px; }
       .detail-lore { display: none; }
     }
-    /* Phone Landscape Lobby (short height like 844x390) */
-    @media (max-height: 480px) {
-      .lobby-header { padding: 5px 10px; }
-      .title-block p { display: none; }
-      .lobby-body { grid-template-columns: 1fr 250px; grid-template-rows: 1fr; padding: 6px 8px; }
-      #hero-detail { max-height: none; }
-      .hero-card img { width: 44px; height: 44px; }
+    /* Phone Landscape (e.g. 844x390) — crisp 2-column side-by-side without clipping! */
+    @media (max-height: 460px) {
+      .home-topbar { padding: 5px 12px; }
+      .home-stage { grid-template-columns: 1.02fr 1fr; padding: 6px 14px; gap: 12px; overflow: hidden; }
+      .home-title { font-size: 24px; }
+      .home-sub { font-size: 11px; }
+      .home-show-ava { width: 38px; height: 38px; }
+      .home-action-col { padding: 9px 10px; gap: 6px; }
+      .mode-card { padding: 7px 8px; }
+      .home-enter-btn { padding: 9px 12px; font-size: 14px; }
+      .lobby-header { padding: 4px 8px; }
+      .draft-vs-bar { display: flex; }
+      .draft-slot { width: 22px; height: 22px; }
+      .lobby-body { grid-template-columns: 1fr 278px; grid-template-rows: 1fr; padding: 5px 8px; gap: 6px; }
+      #hero-detail { max-height: none; padding: 7px; gap: 5px; }
+      .detail-head img { width: 46px; height: 46px; }
+      .detail-lore { display: none; }
+      .hero-card img { width: 40px; height: 40px; }
+      .det-sk-tab img { width: 22px; height: 22px; }
     }
 
     /* ==================== BATTLE SCREEN ==================== */
@@ -700,22 +845,84 @@
 </head>
 <body>
 
-<!-- ==================== LOBBY SCREEN ==================== -->
+<!-- ==================== STAGE 1: MAIN MENU / HOME SCREEN ==================== -->
+<div id="home-screen">
+  <div class="home-topbar">
+    <span class="home-brand-pill">⚔️ 五行靈域・S1 賽季</span>
+    <div class="home-specs">
+      <span class="home-spec-chip">200 英雄・1000 技能</span>
+      <span class="home-spec-chip">72 裝備三階合成樹</span>
+      <span class="home-spec-chip">3D 骨架像素 + 草叢隱身</span>
+    </div>
+  </div>
+
+  <div class="home-stage">
+    <div class="home-hero-col">
+      <div class="home-kicker">WUXING RIFT • 5v5 EASTERN FANTASY MOBA</div>
+      <h1 class="home-title">《五行靈域：百將亂鬥》</h1>
+      <p class="home-sub">Blender 3D 五行召喚峽谷與 ARAM 仙境天橋，搭載專屬八大陣營 3D 大招特效、像素化裝備合成樹與真實草叢隱身伏擊。</p>
+
+      <div class="home-showcase">
+        <div class="home-show-strip" id="home-showcase-strip"></div>
+        <div class="home-show-info">
+          <b id="home-show-name">雪劍孤峰・白無痕</b>
+          <span id="home-show-meta">金・雪劍宗 ｜ 戰士 ｜ 點擊頭像預選主打英雄</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="home-action-col">
+      <div class="home-sec-lbl">🗺️ 選擇對戰模式</div>
+      <div class="mode-cards">
+        <button class="mode-card active-3lane" id="home-mode-3lane">
+          <span class="mc-tag">CLASSIC 5v5</span>
+          <span class="mc-title">⚔️ 五行峽谷・三路對決</span>
+          <span class="mc-desc">上中下三路、野區大小龍與巴龍團戰、草叢伏擊</span>
+        </button>
+        <button class="mode-card" id="home-mode-aram">
+          <span class="mc-tag" style="color:#d8b4fe;">ARAM 5v5</span>
+          <span class="mc-title">🌉 仙境天橋・單中亂鬥</span>
+          <span class="mc-desc">隨機英雄重骰、左下→右上斜角團戰、快節奏</span>
+        </button>
+      </div>
+
+      <div class="home-sec-lbl">🤖 選擇 AI 對戰強度</div>
+      <div class="diff-pills" id="home-diff-pills">
+        <button class="diff-pill" data-diff="EASY">🌱 新手 AI</button>
+        <button class="diff-pill active" data-diff="NORMAL">⚔️ 標準 AI</button>
+        <button class="diff-pill" data-diff="MASTER">👑 宗師 AI</button>
+      </div>
+
+      <button id="btn-enter-lobby" class="home-enter-btn">▶ 開始配對・進入備戰大廳</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== STAGE 2: PRE-MATCH STAGING & CHAMPION SELECT LOBBY ==================== -->
 <div id="lobby-screen">
   <div class="lobby-header">
-    <div class="title-block">
-      <h1>⚔️ 《五行靈域：百將亂鬥》WuXing Rift MOBA</h1>
-      <p>Blender 3D 五行召喚峽谷 &amp; ARAM 仙境天橋 | 3D 骨架像素 | 200 位英雄 | 手機雙搖桿優先</p>
-    </div>
-    <div class="top-controls">
-      <button id="btn-mode-3lane" class="primary">🗺️ 3路峽谷</button>
-      <button id="btn-mode-aram">🌉 ARAM單中</button>
+    <div class="lobby-head-left">
+      <button id="btn-back-home" title="返回主選單">← 主選單</button>
+      <span id="lobby-mode-badge" class="lobby-mode-pill">⚔️ 五行峽谷 5v5</span>
+      <button id="btn-mode-3lane" class="primary" style="display:none;">🗺️ 3路</button>
+      <button id="btn-mode-aram" style="display:none;">🌉 ARAM</button>
       <select id="sel-diff" title="AI 難度">
         <option value="EASY">新手 AI</option>
         <option value="NORMAL" selected>標準 AI</option>
         <option value="MASTER">宗師 AI</option>
       </select>
-      <button id="btn-start-match" class="start-btn">▶ 進入戰場</button>
+    </div>
+
+    <!-- Live 5v5 Team Matchup Preview Strip -->
+    <div class="draft-vs-bar" title="雙方 5v5 備戰陣容（點擊右側重骰可更換隊友與對手）">
+      <div class="draft-team-row" id="draft-blue-row"></div>
+      <span class="draft-vs-badge">VS</span>
+      <div class="draft-team-row" id="draft-red-row"></div>
+      <button id="btn-reroll-teams" style="padding:3px 6px;font-size:10px;" title="重新隨機配對 9 位 AI 隊友與對手">🔄 換陣</button>
+    </div>
+
+    <div class="top-controls">
+      <button id="btn-start-match" class="start-btn">⚔️ 鎖定並開戰</button>
     </div>
   </div>
 
@@ -723,8 +930,8 @@
     <div class="roster-pane">
       <div id="aram-bar">
         <button id="btn-reroll" class="aram-btn">🎲 ARAM 重骰（剩餘 2 次）</button>
-        <span style="font-size:12px;color:#e9d5ff;">候補席：</span>
-        <div id="aram-bench" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+        <span style="font-size:11px;color:#e9d5ff;">候補席：</span>
+        <div id="aram-bench" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
       </div>
 
       <div class="filter-bar">
@@ -746,13 +953,16 @@
     <div id="hero-detail">
       <div class="detail-head">
         <img id="det-img" alt="hero" />
-        <div>
+        <div style="min-width:0;flex:1;">
           <h2 id="det-title">載入中...</h2>
           <div class="detail-meta" id="det-meta"></div>
         </div>
       </div>
+      <div class="det-stat-bars" id="det-stat-bars"></div>
       <div class="detail-lore" id="det-lore"></div>
-      <div id="det-skills"></div>
+      <div class="det-skill-tabs" id="det-skill-tabs"></div>
+      <div id="det-skill-preview"></div>
+      <button id="btn-lock-start" class="start-btn" style="width:100%;">⚔️ 鎖定此英雄・進入戰場</button>
     </div>
   </div>
 </div>

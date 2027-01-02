@@ -9,6 +9,7 @@
  */
 import { WuXing3DRenderer } from "./renderer3d.js";
 import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
+import { getItemIconDataURL } from "./itemIcons.js";
 
 (async function () {
   const FLAGSHIP_ANIM_IDS = new Set([1, 26, 51, 76, 101, 126, 151, 176, 200]);
@@ -69,12 +70,16 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     } catch (_) {}
   }
 
-  // ==================== LOBBY UI ====================
+  // ==================== HOME SCREEN & PRE-MATCH STAGING LOBBY UI ====================
   let selectedMode = "THREE_LANE";
   let selectedHeroId = 1;
+  let selectedSkillTab = 4; // Default preview to R Ultimate!
   let aramRerolls = 2;
   let aramBench = [];
+  let stagedBlueAllies = [];
+  let stagedRedEnemies = [];
 
+  const elHome = document.getElementById("home-screen");
   const elLobby = document.getElementById("lobby-screen");
   const elGame = document.getElementById("game-screen");
   const elGrid = document.getElementById("hero-grid");
@@ -166,21 +171,47 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     return { pills, nums: dmgParts.join(" ｜ ") };
   }
 
+  function renderHeroSkillPreview(h) {
+    const tabsEl = document.getElementById("det-skill-tabs");
+    const prevEl = document.getElementById("det-skill-preview");
+    if (!tabsEl || !prevEl) return;
+    tabsEl.innerHTML = "";
+    const labels = ["P 被動", "Q 一技", "W 二技", "E 三技", "R 大招"];
+    h.skills.forEach((sk, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "det-sk-tab" + (idx === selectedSkillTab ? " active" : "");
+      btn.innerHTML = `<img src="${getSkillIconDataURL(sk, h.faction, idx)}" alt="${sk.name}" /><span>${labels[idx]}</span>`;
+      btn.onclick = () => { selectedSkillTab = idx; renderHeroSkillPreview(h); };
+      tabsEl.appendChild(btn);
+    });
+    const sk = h.skills[selectedSkillTab] || h.skills[0];
+    const m = formatSkillMetaHTML(sk, null);
+    prevEl.innerHTML = `
+      <div style="margin-bottom:3px;"><b style="color:#fef08a;font-size:12px;">[${labels[selectedSkillTab]}] ${sk.name}</b> ${m.pills}</div>
+      ${m.nums ? `<div style="color:#bae6fd;font-size:10px;font-weight:700;margin-bottom:3px;">${m.nums}</div>` : ""}
+      <div style="color:#cbd5e1;font-size:11px;">${sk.description}</div>
+    `;
+  }
+
   function showHeroDetails(id) {
     const h = HERO_BY_ID.get(id) || HEROES[0];
     document.getElementById("det-img").src = getHeroPortraitDataURL(h);
     document.getElementById("det-title").textContent = `#${String(h.id).padStart(3, "0")} ${h.title}・${h.cn_name}`;
-    document.getElementById("det-meta").textContent = `${h.faction_cn} | ${h.role_cn} | ${h.range_type === "MELEE" ? "近戰" : "遠程"} | 血 ${h.stats.hp} 攻 ${h.stats.ad} 射程 ${h.stats.attack_range}`;
+    document.getElementById("det-meta").textContent = `${h.faction_cn} ｜ ${h.role_cn} ｜ ${h.range_type === "MELEE" ? "近戰" : "遠程"}（射程 ${h.stats.attack_range}）`;
     document.getElementById("det-lore").textContent = h.lore;
-    const skBox = document.getElementById("det-skills");
-    skBox.innerHTML = "";
-    h.skills.forEach((sk) => {
-      const m = formatSkillMetaHTML(sk, null);
-      const div = document.createElement("div");
-      div.className = "skill-item";
-      div.innerHTML = `<div><b>[${sk.slot}] ${sk.name}</b> ${m.pills}</div>${m.nums ? `<div style="color:#bae6fd;font-size:10px;font-weight:700;margin:2px 0;">${m.nums}</div>` : ""}<div>${sk.description}</div>`;
-      skBox.appendChild(div);
-    });
+
+    const barsEl = document.getElementById("det-stat-bars");
+    if (barsEl) {
+      const hpPct = Math.min(100, Math.round((h.stats.hp / 760) * 100));
+      const atkPct = Math.min(100, Math.round(((h.stats.ad + (h.stats.ap || 0) * 0.4) / 88) * 100));
+      const msPct = Math.min(100, Math.round(((h.stats.move_speed - 310) / 55) * 100));
+      barsEl.innerHTML = `
+        <div class="det-sbar"><div class="det-sbar-top"><span>生命</span><b>${h.stats.hp}</b></div><div class="det-sbar-track"><div class="det-sbar-fill" style="width:${hpPct}%;background:#22c55e;"></div></div></div>
+        <div class="det-sbar"><div class="det-sbar-top"><span>攻勢</span><b>${h.stats.ad}</b></div><div class="det-sbar-track"><div class="det-sbar-fill" style="width:${atkPct}%;background:#f97316;"></div></div></div>
+        <div class="det-sbar"><div class="det-sbar-top"><span>機動</span><b>${h.stats.move_speed}</b></div><div class="det-sbar-track"><div class="det-sbar-fill" style="width:${Math.max(25, msPct)}%;background:#38bdf8;"></div></div></div>
+      `;
+    }
+    renderHeroSkillPreview(h);
   }
 
   let heroPageLimit = 40;
@@ -210,7 +241,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       `;
       card.onclick = () => {
         showHeroDetails(h.id);
-        if (selectedMode !== "ARAM") { selectedHeroId = h.id; renderHeroGrid(false); }
+        if (selectedMode !== "ARAM") {
+          selectedHeroId = h.id;
+          renderHeroGrid(false);
+          ensureStagedTeamsValid();
+          renderDraftMatchup();
+        }
       };
       frag.appendChild(card);
     });
@@ -230,35 +266,141 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     return avail[Math.floor(Math.random() * avail.length)].id;
   }
 
+  function rollStagedTeams() {
+    const used = new Set([selectedHeroId]);
+    const preferred = [1, 26, 51, 76, 101, 126, 151, 176, 200].filter((id) => !used.has(id));
+    const pick = (n) => {
+      const arr = [];
+      for (let i = 0; i < n; i++) {
+        const id = (preferred.length && Math.random() < 0.72) ? preferred.shift() : rollRandomHero(used);
+        used.add(id);
+        arr.push(id);
+      }
+      return arr;
+    };
+    stagedBlueAllies = pick(4);
+    stagedRedEnemies = pick(5);
+    renderDraftMatchup();
+  }
+
+  function ensureStagedTeamsValid() {
+    if (stagedBlueAllies.length !== 4 || stagedRedEnemies.length !== 5) { rollStagedTeams(); return; }
+    const used = new Set([selectedHeroId, ...stagedBlueAllies, ...stagedRedEnemies]);
+    stagedBlueAllies = stagedBlueAllies.map((id) => id === selectedHeroId ? rollRandomHero(used) : id);
+    stagedRedEnemies = stagedRedEnemies.map((id) => id === selectedHeroId ? rollRandomHero(used) : id);
+  }
+
+  function renderDraftMatchup() {
+    const bRow = document.getElementById("draft-blue-row");
+    const rRow = document.getElementById("draft-red-row");
+    if (!bRow || !rRow) return;
+    const mkSlot = (hid, cls, tipPrefix) => {
+      const h = HERO_BY_ID.get(hid) || HEROES[0];
+      return `<div class="draft-slot ${cls}" title="${tipPrefix}${h.cn_name} (${h.role_cn})"><img src="${getHeroPortraitDataURL(h)}" alt="${h.cn_name}" /></div>`;
+    };
+    bRow.innerHTML = [selectedHeroId, ...stagedBlueAllies].map((hid, idx) => mkSlot(hid, idx === 0 ? "me" : "", idx === 0 ? "【你】" : "藍方隊友：")).join("");
+    rRow.innerHTML = stagedRedEnemies.map((hid) => mkSlot(hid, "red", "紅方對手：")).join("");
+  }
+
   function renderAramBench() {
     elAramBench.innerHTML = "";
     aramBench.forEach((hid) => {
       const h = HERO_BY_ID.get(hid);
       const b = document.createElement("button");
-      b.textContent = `換回 ${h.cn_name}`;
-      b.style.fontSize = "11px";
+      b.style.cssText = "font-size:10px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px;";
+      b.innerHTML = `<img src="${getHeroPortraitDataURL(h)}" style="width:16px;height:16px;image-rendering:pixelated;border-radius:3px;" /><span>換回 ${h.cn_name}</span>`;
       b.onclick = () => {
         const prev = selectedHeroId;
         aramBench = aramBench.filter((x) => x !== hid); aramBench.push(prev);
         selectedHeroId = hid; showHeroDetails(hid); renderAramBench(); renderHeroGrid();
+        ensureStagedTeamsValid(); renderDraftMatchup();
       };
       elAramBench.appendChild(b);
     });
   }
 
+  function syncModeUI() {
+    document.getElementById("btn-mode-3lane").className = selectedMode === "THREE_LANE" ? "primary" : "";
+    document.getElementById("btn-mode-aram").className = selectedMode === "ARAM" ? "aram-btn" : "";
+    const hm3 = document.getElementById("home-mode-3lane");
+    const hma = document.getElementById("home-mode-aram");
+    if (hm3) hm3.className = "mode-card" + (selectedMode === "THREE_LANE" ? " active-3lane" : "");
+    if (hma) hma.className = "mode-card" + (selectedMode === "ARAM" ? " active-aram" : "");
+    const badge = document.getElementById("lobby-mode-badge");
+    if (badge) {
+      badge.className = "lobby-mode-pill" + (selectedMode === "ARAM" ? " aram" : "");
+      badge.textContent = selectedMode === "ARAM" ? "🌉 仙境天橋・ARAM 單中" : "⚔️ 五行峽谷・5v5 標準三路";
+    }
+    elAramBar.style.display = selectedMode === "ARAM" ? "flex" : "none";
+  }
+
   function setMode(mode) {
     selectedMode = mode;
-    document.getElementById("btn-mode-3lane").className = mode === "THREE_LANE" ? "primary" : "";
-    document.getElementById("btn-mode-aram").className = mode === "ARAM" ? "aram-btn" : "";
-    elAramBar.style.display = mode === "ARAM" ? "flex" : "none";
+    syncModeUI();
     if (mode === "ARAM") {
       aramRerolls = 2; aramBench = [];
       selectedHeroId = rollRandomHero(new Set());
       elRerollBtn.textContent = `🎲 ARAM 重骰（剩餘 ${aramRerolls} 次）`;
       renderAramBench(); showHeroDetails(selectedHeroId);
     }
+    rollStagedTeams();
     renderHeroGrid();
   }
+
+  // Stage 1 Home Screen Flagship Showcase Strip (5 iconic Eastern heroes!)
+  const HOME_SHOWCASE_IDS = [1, 26, 76, 176, 200];
+  function renderHomeShowcase() {
+    const strip = document.getElementById("home-showcase-strip");
+    if (!strip) return;
+    strip.innerHTML = "";
+    HOME_SHOWCASE_IDS.forEach((hid) => {
+      const h = HERO_BY_ID.get(hid);
+      if (!h) return;
+      const btn = document.createElement("button");
+      btn.className = "home-show-ava" + (hid === selectedHeroId ? " active" : "");
+      btn.title = `${h.title}・${h.cn_name}`;
+      btn.innerHTML = `<img src="${getHeroPortraitDataURL(h)}" alt="${h.cn_name}" />`;
+      btn.onclick = () => {
+        selectedHeroId = hid;
+        renderHomeShowcase();
+        showHeroDetails(hid);
+        ensureStagedTeamsValid();
+        renderDraftMatchup();
+      };
+      strip.appendChild(btn);
+    });
+    const cur = HERO_BY_ID.get(selectedHeroId) || HEROES[0];
+    const nEl = document.getElementById("home-show-name");
+    const mEl = document.getElementById("home-show-meta");
+    if (nEl) nEl.textContent = `${cur.title}・${cur.cn_name}`;
+    if (mEl) mEl.textContent = `${cur.faction_cn} ｜ ${cur.role_cn} ｜ 大招：${cur.skills[4]?.name || ""}`;
+  }
+
+  document.getElementById("home-mode-3lane")?.addEventListener("click", () => { selectedMode = "THREE_LANE"; syncModeUI(); });
+  document.getElementById("home-mode-aram")?.addEventListener("click", () => { selectedMode = "ARAM"; syncModeUI(); });
+  document.querySelectorAll("#home-diff-pills .diff-pill").forEach((pill) => {
+    pill.onclick = () => {
+      document.querySelectorAll("#home-diff-pills .diff-pill").forEach((p) => p.classList.toggle("active", p === pill));
+      document.getElementById("sel-diff").value = pill.dataset.diff;
+    };
+  });
+  document.getElementById("sel-diff").addEventListener("change", (e) => {
+    document.querySelectorAll("#home-diff-pills .diff-pill").forEach((p) => p.classList.toggle("active", p.dataset.diff === e.target.value));
+  });
+  document.getElementById("btn-enter-lobby")?.addEventListener("click", () => {
+    playTone(620, 0.12, 0.06);
+    if (selectedMode === "ARAM") setMode("ARAM");
+    else { syncModeUI(); rollStagedTeams(); showHeroDetails(selectedHeroId); renderHeroGrid(); }
+    if (elHome) elHome.style.display = "none";
+    elLobby.style.display = "flex";
+  });
+  document.getElementById("btn-back-home")?.addEventListener("click", () => {
+    elLobby.style.display = "none";
+    if (elHome) elHome.style.display = "flex";
+    renderHomeShowcase();
+  });
+  document.getElementById("btn-reroll-teams")?.addEventListener("click", () => { playTone(540, 0.08, 0.05); rollStagedTeams(); });
+  document.getElementById("btn-lock-start")?.addEventListener("click", () => startMatch());
 
   document.getElementById("btn-mode-3lane").onclick = () => setMode("THREE_LANE");
   document.getElementById("btn-mode-aram").onclick = () => setMode("ARAM");
@@ -268,10 +410,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     selectedHeroId = rollRandomHero(new Set([selectedHeroId, ...aramBench]));
     elRerollBtn.textContent = `🎲 ARAM 重骰（剩餘 ${aramRerolls} 次）`;
     showHeroDetails(selectedHeroId); renderAramBench(); renderHeroGrid();
+    ensureStagedTeamsValid(); renderDraftMatchup();
   };
   elFac.onchange = renderHeroGrid;
   elRole.onchange = renderHeroGrid;
   elSearch.oninput = renderHeroGrid;
+  syncModeUI();
+  renderHomeShowcase();
+  rollStagedTeams();
   showHeroDetails(selectedHeroId);
   renderHeroGrid();
 
@@ -345,6 +491,12 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
           { team: 1, ...sc({ x: 2780, y: 1185 }), nexus: false, tier: 2, name: "紅方內塔下" },
           { team: 1, ...sc({ x: 2280, y: 1012 }), nexus: false, tier: 1, name: "紅方外塔" },
         ],
+        brushes: [
+          { id: "ab0", ...sc({ x: 1320, y: 771 }),  r: Math.round(125 * S) },
+          { id: "ab1", ...sc({ x: 2280, y: 771 }),  r: Math.round(125 * S) },
+          { id: "ab2", ...sc({ x: 1660, y: 1255 }), r: Math.round(125 * S) },
+          { id: "ab3", ...sc({ x: 1940, y: 1255 }), r: Math.round(125 * S) },
+        ],
         camps: [],
       };
     }
@@ -394,6 +546,14 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         { team: 1, ...sc({ x: 3822, y: 1820 }), nexus: false, tier: 2, name: "紅方下路內塔" },
         { team: 1, ...sc({ x: 3790, y: 1180 }), nexus: false, tier: 3, name: "紅方下路高地塔" },
       ],
+      brushes: [
+        { id: "b0", ...sc({ x: 1690, y: 1910 }), r: Math.round(135 * S) },
+        { id: "b1", ...sc({ x: 2510, y: 2290 }), r: Math.round(135 * S) },
+        { id: "b2", ...sc({ x: 600,  y: 1020 }), r: Math.round(145 * S) },
+        { id: "b3", ...sc({ x: 3180, y: 3600 }), r: Math.round(145 * S) },
+        { id: "b4", ...sc({ x: 1480, y: 3620 }), r: Math.round(145 * S) },
+        { id: "b5", ...sc({ x: 3620, y: 1480 }), r: Math.round(145 * S) },
+      ],
       camps: rawCamps.map((c) => ({ ...c, ...sc(c) })),
     };
   }
@@ -410,6 +570,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       items: [], cds: [0, 0, 0, 0, 0], smiteCd: 0, atkCd: 0,
       blueBuff: 0, redBuff: 0, baronBuff: 0, drakeStacks: 0,
       shield: 0, shieldTimer: 0, status: {},
+      inBrush: null, brushRevealTimer: 0, stealthed: false, hiddenFromEnemy: false,
       moveTarget: null, atkTarget: null, recalling: false, recallTimer: 0, respawnTimer: 0,
       animState: 0, animTimer: 0, animLock: 0, walkBob: 0, hitFlash: 0,
       aiThink: Math.random() * 0.3, retreatTimer: 0, wpIdx: 0,
@@ -615,10 +776,39 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     }
   }
 
-  function getEnemyUnitsInRadius(myTeam, x, y, radius, includeJungle = true) {
+  function isHeroVisibleToTeam(h, viewerTeam) {
+    if (!h || !h.alive) return false;
+    if (h.team === viewerTeam) return true;
+    const hasSkillStealth = !!(h.status && h.status.stealth > 0);
+    const inHiddenBrush = !!(h.inBrush && (h.brushRevealTimer || 0) <= 0);
+    if (!hasSkillStealth && !inHiddenBrush) return true;
+
+    // True-sight / brush-sharing check by viewer team heroes, minions, or towers
+    for (const ally of match.heroes) {
+      if (!ally.alive || ally.team !== viewerTeam) continue;
+      if (hasSkillStealth && dist(ally, h) <= 210) return true;
+      if (!hasSkillStealth && inHiddenBrush && (ally.inBrush === h.inBrush || dist(ally, h) <= 220)) return true;
+    }
+    for (const t of match.towers) {
+      if (t.alive && t.team === viewerTeam && dist(t, h) <= 440) return true;
+    }
+    if (!hasSkillStealth && inHiddenBrush) {
+      const br = (match.cfg.brushes || []).find((b) => b.id === h.inBrush);
+      if (br) {
+        for (const m of match.minions) {
+          if (m.alive && m.team === viewerTeam && Math.hypot(m.x - br.x, m.y - br.y) <= br.r + 30) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function getEnemyUnitsInRadius(myTeam, x, y, radius, includeJungle = true, ignoreStealth = false) {
     const out = [];
     const check = (u) => { if (u.alive && Math.hypot(u.x - x, u.y - y) <= radius + (u.r || 20)) out.push(u); };
-    match.heroes.forEach((h) => { if (h.team !== myTeam) check(h); });
+    match.heroes.forEach((h) => {
+      if (h.team !== myTeam && (ignoreStealth || isHeroVisibleToTeam(h, myTeam))) check(h);
+    });
     match.minions.forEach((m) => { if (m.team !== myTeam) check(m); });
     match.towers.forEach((t) => { if (t.team !== myTeam) check(t); });
     if (includeJungle) match.monsters.forEach((jm) => { if (jm.aggroTarget || radius <= 320) check(jm); });
@@ -779,9 +969,22 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     h.cds[idx] = Math.max(1.0, (sk.cooldown || 6) * (1 - h.cdr));
     h.recalling = false;
     h.animState = 3; h.animTimer = 0; h.animLock = 0.44;
-    addFloatText(h.x, h.y - 16, sk.name, "#fde68a");
-    if (idx === 4 && (h.isPlayer || dist(h, match.player) < 950)) renderer3d?.triggerShake(0.26, 0.20);
-    if (h.isPlayer) playTone(idx === 4 ? 740 : 520, 0.14, 0.06);
+    if (sk.damage_type !== "NONE" && eff !== "stealth") h.brushRevealTimer = 2.2;
+    if (idx === 4) {
+      const ultAtTarget = ["aoe_circle", "zone", "summon_turret", "ally_support"].includes(sk.pattern);
+      match.zones.push({
+        kind: "ULT_SPEC", faction: h.data.faction, heroId: h.heroId,
+        x: ultAtTarget ? cx : h.x, y: ultAtTarget ? cy : h.y,
+        r: Math.max(195, sRad * 1.15), age: 0, dur: 1.35, col,
+      });
+      spawnParticles(ultAtTarget ? cx : h.x, ultAtTarget ? cy : h.y, col, 22, 240);
+      addFloatText(h.x, h.y - 24, `✨【大招】${sk.name}！`, "#fde047");
+      if (h.isPlayer) showBanner(`⚡ 絕學解放！${h.data.cn_name} 施展【${sk.name}】！`);
+      if (h.isPlayer || dist(h, match.player) < 950) renderer3d?.triggerShake(0.32, 0.25);
+    } else {
+      addFloatText(h.x, h.y - 16, sk.name, "#fde68a");
+    }
+    if (h.isPlayer) playTone(idx === 4 ? 740 : 520, idx === 4 ? 0.22 : 0.14, idx === 4 ? 0.08 : 0.06);
     return true;
   }
 
@@ -867,19 +1070,9 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const diff = document.getElementById("sel-diff").value;
     const aiInterval = diff === "EASY" ? 0.55 : (diff === "MASTER" ? 0.14 : 0.28);
 
-    const used = new Set([selectedHeroId]);
-    // Ensure flagship heroes show up often in AI teams too so battles look super vibrant!
-    const preferred = [1, 26, 51, 76, 101, 126, 151, 176, 200].filter((id) => !used.has(id));
-    const pickTeam = (count) => {
-      const arr = [];
-      for (let i = 0; i < count; i++) {
-        const id = (preferred.length && Math.random() < 0.7) ? preferred.shift() : rollRandomHero(used);
-        used.add(id); arr.push(id);
-      }
-      return arr;
-    };
-    const blueIds = [selectedHeroId, ...pickTeam(4)];
-    const redIds = pickTeam(5);
+    ensureStagedTeamsValid();
+    const blueIds = [selectedHeroId, ...stagedBlueAllies];
+    const redIds = [...stagedRedEnemies];
     const lanes = selectedMode === "ARAM" ? ["MID", "MID", "MID", "MID", "MID"] : ["MID", "JUNGLE", "TOP", "BOT", "BOT"];
 
     const heroes = [];
@@ -953,6 +1146,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     document.getElementById("skill-hover-tip").style.display = "none";
     syncMobileModeUI();
     document.getElementById("end-modal").style.display = "none";
+    if (elHome) elHome.style.display = "none";
     elLobby.style.display = "none";
     elGame.style.display = "block";
     renderer3d.resize(window.innerWidth, window.innerHeight);
@@ -1295,6 +1489,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       for (let i = 1; i <= 4; i++) if (h.cds[i] > 0) h.cds[i] = Math.max(0, h.cds[i] - dt);
       if (h.smiteCd > 0) h.smiteCd = Math.max(0, h.smiteCd - dt);
       if (h.atkCd > 0) h.atkCd = Math.max(0, h.atkCd - dt);
+      if (h.brushRevealTimer > 0) h.brushRevealTimer = Math.max(0, h.brushRevealTimer - dt);
       if (h.blueBuff > 0) h.blueBuff = Math.max(0, h.blueBuff - dt);
       if (h.redBuff > 0) h.redBuff = Math.max(0, h.redBuff - dt);
       if (h.baronBuff > 0) { h.baronBuff = Math.max(0, h.baronBuff - dt); if (h.baronBuff <= 0) recalcHeroStats(h, false); }
@@ -1348,14 +1543,16 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         if (!mobileAtkMode) h.atkTarget = null;
         moved = true;
       } else if (h.atkTarget) {
-        if (!h.atkTarget.alive) h.atkTarget = null;
-        else {
+        if (!h.atkTarget.alive || (h.atkTarget.kind === "HERO" && !isHeroVisibleToTeam(h.atkTarget, h.team))) {
+          h.atkTarget = null;
+        } else {
           const d = dist(h, h.atkTarget);
           h.fx = (h.atkTarget.x - h.x) / (d || 1); h.fy = (h.atkTarget.y - h.y) / (d || 1);
           if (d <= h.atkRange + (h.atkTarget.r || 20)) {
             if (h.atkCd <= 0 && !h.status.stun && !h.status.knockup) {
               h.atkCd = 1 / Math.max(0.25, h.atkSpeed * (h.status.as_buff > 0 ? 1.4 : 1));
               h.animState = 2; h.animTimer = 0; h.animLock = 0.34;
+              h.brushRevealTimer = 2.2;
               const isCrit = Math.random() < h.crit;
               const dmg = h.ad * (isCrit ? 1.75 : 1);
               if (h.data.range_type === "RANGED") {
@@ -1390,6 +1587,22 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
       if (moved) { h.walkBob += dt * 12; h.recalling = false; if (h.animLock <= 0) h.animState = 1; }
       else { h.walkBob = 0; if (h.animLock <= 0) h.animState = 0; }
+    });
+
+    // Evaluate Brush Occupancy & Team Vision Stealth State for all heroes!
+    const mapBrushes = match.cfg.brushes || [];
+    match.heroes.forEach((h) => {
+      if (!h.alive) { h.inBrush = null; h.stealthed = false; h.hiddenFromEnemy = false; return; }
+      let bid = null;
+      for (const b of mapBrushes) {
+        if (Math.hypot(h.x - b.x, h.y - b.y) <= b.r) { bid = b.id; break; }
+      }
+      h.inBrush = bid;
+    });
+    match.heroes.forEach((h) => {
+      if (!h.alive) return;
+      h.stealthed = !!(h.inBrush || (h.status && h.status.stealth > 0));
+      h.hiddenFromEnemy = !isHeroVisibleToTeam(h, 1 - h.team);
     });
 
     // Soft hero-to-hero separation so clustered heroes & nameplates stay readable in ARAM
@@ -1557,7 +1770,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       }
       const step = p.speed * dt;
       p.x += p.dx * step; p.y += p.dy * step; p.traveled += step;
-      const hits = getEnemyUnitsInRadius(p.team, p.x, p.y, p.r);
+      const hits = getEnemyUnitsInRadius(p.team, p.x, p.y, p.r, true, true);
       for (const u of hits) {
         if (p.hitSet.has(u)) continue;
         p.hitSet.add(u);
@@ -1575,13 +1788,13 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         z.done = true;
         spawnParticles(z.x, z.y, z.col, 18, 220);
         if (z.r >= 155 && dist(z, match.player) < 950) renderer3d?.triggerShake(0.24, 0.18);
-        if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r).forEach((u) => { damageUnit(u, z.raw, z.dmgType, z.caster); applyStatus(u, z.eff, z.ccDur || 1.5); });
+        if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r, true, true).forEach((u) => { damageUnit(u, z.raw, z.dmgType, z.caster); applyStatus(u, z.eff, z.ccDur || 1.5); });
         if (z.heal > 0) match.heroes.filter((a) => a.alive && a.team === z.team && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal));
       } else if (z.kind === "FIELD" || z.kind === "SHRINE") {
         z.tick += dt;
         if (z.tick >= 0.5) {
           z.tick -= 0.5;
-          if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r).forEach((u) => { damageUnit(u, z.raw / 6, z.dmgType, z.caster); applyStatus(u, z.eff, 0.8); });
+          if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r, true, true).forEach((u) => { damageUnit(u, z.raw / 6, z.dmgType, z.caster); applyStatus(u, z.eff, 0.8); });
           if (z.heal > 0) match.heroes.filter((a) => a.alive && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal / 8));
         }
       } else if (z.kind === "TURRET") {
@@ -1746,13 +1959,32 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       drawSmallHpBar(p.x, p.y, 32, 4, m.hp / m.maxHp, m.team);
     });
 
-    // 4. 3D-Projected LoL Segmented Champion HP/Mana Bars & Recall Rings
+    // 4. 3D-Projected LoL Segmented Champion HP/Mana Bars, Brush Stealth Badges & Recall Rings
     match.heroes.forEach((h) => {
       if (!h.alive) return;
+      if (h.team !== match.player.team && h.hiddenFromEnemy) return;
       const p = renderer3d.worldToScreen(h.x, h.y, 1.92);
       if (!p) return;
+      const isGhost = !!(h.stealthed && ((h.brushRevealTimer || 0) <= 0 || (h.status && h.status.stealth > 0)));
+      ctx.save();
+      if (isGhost) ctx.globalAlpha = 0.68;
       drawLoLChampionBarAt(h, p.x, p.y - 12);
-      if (h.recalling) {
+      ctx.restore();
+      if (isGhost) {
+        ctx.save();
+        ctx.fillStyle = "rgba(6, 78, 59, 0.88)";
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(p.x - 36, p.y - 42, 72, 15, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#a7f3d0";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(h.inBrush ? "🌿 草叢隱身" : "👻 潛行中", p.x, p.y - 31);
+        ctx.restore();
+      } else if (h.recalling) {
         ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
         ctx.fillText(`回城中 ${h.recallTimer.toFixed(1)}s`, p.x, p.y - 28);
       }
@@ -2050,9 +2282,10 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     });
     match.heroes.forEach((h) => {
       if (!h.alive) return;
+      if (h.team !== match.player.team && h.hiddenFromEnemy) return;
       mctx.fillStyle = h.isPlayer ? "#fde047" : (h.team === 0 ? "#22c55e" : "#ef4444");
       mctx.beginPath(); mctx.arc(h.x * sx, h.y * sy, h.isPlayer ? 5 : 3.6, 0, Math.PI * 2); mctx.fill();
-      mctx.strokeStyle = "#000"; mctx.lineWidth = 1.2; mctx.stroke();
+      mctx.strokeStyle = h.stealthed ? "#34d399" : "#000"; mctx.lineWidth = 1.2; mctx.stroke();
     });
     match.pings.forEach((p) => {
       mctx.strokeStyle = p.col; mctx.lineWidth = 2;
@@ -2102,16 +2335,22 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       mQuickBuy.textContent = canBuy ? `🛒 可買! ${Math.round(p.gold)}G` : `🛒 ${Math.round(p.gold)}G`;
     }
 
-    // 6-slot Item icons (PC Console)
+    // 6-slot Item icons (PC Console) — cached pixel-art icons with zero per-frame DOM churn
     const slots = document.getElementById("hud-items-grid").children;
     for (let i = 0; i < 6; i++) {
-      if (p.items[i]) {
-        slots[i].className = "item-slot filled";
-        slots[i].textContent = p.items[i].cn_name.slice(0, 2);
-        slots[i].title = `${p.items[i].cn_name}: ${p.items[i].desc}`;
-      } else {
-        slots[i].className = "item-slot";
-        slots[i].textContent = "";
+      const it = p.items[i];
+      const nextId = it ? it.id : "";
+      if (slots[i].dataset.itemId !== nextId) {
+        slots[i].dataset.itemId = nextId;
+        if (it) {
+          slots[i].className = "item-slot filled";
+          slots[i].innerHTML = `<img src="${getItemIconDataURL(it)}" alt="${it.cn_name}" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated;border-radius:3px;" />`;
+          slots[i].title = `${it.cn_name}: ${it.desc}`;
+        } else {
+          slots[i].className = "item-slot";
+          slots[i].innerHTML = "";
+          slots[i].title = "";
+        }
       }
     }
 
@@ -2188,6 +2427,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
     const itemsHTML = p.items.length
       ? p.items.map((it) => `
           <div class="info-skill-card" style="padding:6px 8px;">
+            <img src="${getItemIconDataURL(it)}" alt="${it.cn_name}" style="width:38px;height:38px;border-radius:6px;image-rendering:pixelated;" />
             <div class="info-skill-body">
               <div class="info-skill-head"><b>[${ITEM_CAT_LABELS[it.category] || it.category}] ${it.cn_name}</b> <span class="tag-pill tag-meta">${it.cost}G</span></div>
               <div style="margin:2px 0;">${formatItemStatsHTML(it.stats)}</div>
@@ -2283,23 +2523,28 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
 
     pane.innerHTML = "";
 
-    // 1. Selected Item Header
+    // 1. Selected Item Header with 36x36 Pixel-Art Icon
     const hdr = document.createElement("div");
     hdr.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <div style="font-size:14px;font-weight:900;color:var(--gold-hi);">
-          <span class="tier-badge tier-${it.tier || 1}">${TIER_LABELS[it.tier || 1]}</span>${it.cn_name}
-        </div>
-        <div style="font-size:13px;font-weight:900;color:${hasGold ? "#facc15" : "#f87171"};white-space:nowrap;">
-          ${plan.discount > 0 ? `<s style="color:var(--muted);font-size:11px;margin-right:3px;">${it.cost}G</s>` : ""}${plan.effectiveCost}G
+      <div style="display:flex;align-items:center;gap:8px;">
+        <img src="${getItemIconDataURL(it)}" alt="${it.cn_name}" style="width:36px;height:36px;border-radius:6px;image-rendering:pixelated;flex-shrink:0;" />
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;">
+            <div style="font-size:13px;font-weight:900;color:var(--gold-hi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <span class="tier-badge tier-${it.tier || 1}">${TIER_LABELS[it.tier || 1]}</span>${it.cn_name}
+            </div>
+            <div style="font-size:13px;font-weight:900;color:${hasGold ? "#facc15" : "#f87171"};white-space:nowrap;">
+              ${plan.discount > 0 ? `<s style="color:var(--muted);font-size:10px;margin-right:3px;">${it.cost}G</s>` : ""}${plan.effectiveCost}G
+            </div>
+          </div>
+          <div class="it-stats" style="margin-top:4px;">${formatItemStatsHTML(it.stats)}</div>
         </div>
       </div>
-      <div class="it-stats" style="margin:5px 0;">${formatItemStatsHTML(it.stats)}</div>
-      <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">${it.desc}</div>
+      <div style="font-size:11px;color:#cbd5e1;line-height:1.38;margin-top:5px;">${it.desc}</div>
     `;
     pane.appendChild(hdr);
 
-    // 2. "可升級為 (Builds Into)" Navigation Chips
+    // 2. "可升級為 (Builds Into)" Navigation Chips with Pixel Icons
     const upIds = BUILDS_INTO.get(it.id) || [];
     if (upIds.length) {
       const lbl = document.createElement("div");
@@ -2314,7 +2559,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         const upPlan = getCraftingPlan(p, uid);
         const chip = document.createElement("button");
         chip.className = "tree-up-chip";
-        chip.innerHTML = `<span class="tier-badge tier-${upIt.tier}">T${upIt.tier}</span>${upIt.cn_name} (${upPlan.effectiveCost}G)`;
+        chip.style.cssText = "display:inline-flex;align-items:center;gap:4px;";
+        chip.innerHTML = `<img src="${getItemIconDataURL(upIt)}" alt="" style="width:16px;height:16px;image-rendering:pixelated;border-radius:2px;" /><span>${upIt.cn_name} (${upPlan.effectiveCost}G)</span>`;
         chip.onclick = () => { selectedShopItemId = uid; renderShop(); };
         wrap.appendChild(chip);
       });
@@ -2349,8 +2595,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         const node = document.createElement("div");
         node.className = "tree-node" + (depOwned ? " owned" : "");
         const left = document.createElement("div");
-        left.style.cursor = "pointer";
-        left.innerHTML = `<span class="tier-badge tier-${dep.tier}">T${dep.tier}</span><b>${dep.cn_name}</b> <span style="color:var(--muted);font-size:10px;">${depOwned ? "✓ 已持有" : `${depPlan.effectiveCost}G`}</span>`;
+        left.style.cssText = "cursor:pointer;display:flex;align-items:center;gap:6px;min-width:0;";
+        left.innerHTML = `<img src="${getItemIconDataURL(dep)}" alt="" style="width:22px;height:22px;image-rendering:pixelated;border-radius:4px;flex-shrink:0;" /><div><span class="tier-badge tier-${dep.tier}">T${dep.tier}</span><b>${dep.cn_name}</b> <span style="color:var(--muted);font-size:10px;">${depOwned ? "✓ 已持有" : `${depPlan.effectiveCost}G`}</span></div>`;
         left.title = "點擊查看此件詳情與配方";
         left.onclick = () => { selectedShopItemId = dep.id; renderShop(); };
         node.appendChild(left);
@@ -2383,7 +2629,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
             const subOwned = findOwnedSlot(subId) !== -1;
             const sb = document.createElement("button");
             sb.className = "tree-sub-btn" + (subOwned ? " owned" : "");
-            sb.textContent = subOwned ? `✓ ${sub.cn_name}` : `+ ${sub.cn_name} ${sub.cost}G`;
+            sb.style.cssText = "display:inline-flex;align-items:center;gap:4px;";
+            sb.innerHTML = `<img src="${getItemIconDataURL(sub)}" alt="" style="width:14px;height:14px;image-rendering:pixelated;border-radius:2px;" /><span>${subOwned ? `✓ ${sub.cn_name}` : `+ ${sub.cn_name} ${sub.cost}G`}</span>`;
             sb.title = subOwned ? "已持有，合成時自動折抵" : `點擊直接購買散件 ${sub.cn_name} (${sub.cost}G)`;
             sb.onclick = () => {
               if (subOwned) { selectedShopItemId = sub.id; renderShop(); }
@@ -2447,7 +2694,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       p.items.forEach((it, idx) => {
         const chip = document.createElement("button");
         chip.className = "shop-eq-chip";
-        chip.textContent = `${it.cn_name} ×`;
+        chip.style.cssText = "display:inline-flex;align-items:center;gap:4px;";
+        chip.innerHTML = `<img src="${getItemIconDataURL(it)}" alt="" style="width:16px;height:16px;image-rendering:pixelated;border-radius:2px;" /><span>${it.cn_name} ×</span>`;
         chip.title = `點擊以 ${Math.round(it.cost * 0.7)}G 出售`;
         chip.onclick = () => sellItem(p, idx);
         eqEl.appendChild(chip);
@@ -2497,8 +2745,11 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
         ? `<s>${it.cost}G</s>${plan.effectiveCost}G`
         : `${it.cost}G`;
       b.innerHTML = `
-        <div class="shop-item-top">
-          <div class="it-name"><span class="tier-badge tier-${it.tier || 1}">T${it.tier || 1}</span>${it.cn_name}</div>
+        <div class="shop-item-top" style="align-items:flex-start;">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <img src="${getItemIconDataURL(it)}" alt="${it.cn_name}" style="width:30px;height:30px;border-radius:5px;image-rendering:pixelated;flex-shrink:0;" />
+            <div class="it-name"><span class="tier-badge tier-${it.tier || 1}">T${it.tier || 1}</span>${it.cn_name}</div>
+          </div>
           <div class="it-price ${hasGold ? "" : "poor"}">${priceHtml}</div>
         </div>
         <div class="it-stats">${formatItemStatsHTML(it.stats)}</div>
@@ -2891,7 +3142,7 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
           !isLiveBoard && h === topHero ? (isWinner ? `<span class="end-mvp">👑 MVP</span>` : `<span class="end-svp">⭐ SVP</span>`) : "",
         ].join("");
         const itemPills = h.items.length
-          ? h.items.map((it) => `<span class="end-it-pill">${it.cn_name}</span>`).join("")
+          ? h.items.map((it) => `<span class="end-it-pill" style="display:inline-flex;align-items:center;gap:3px;" title="${it.cn_name}: ${it.desc}"><img src="${getItemIconDataURL(it)}" alt="${it.cn_name}" style="width:16px;height:16px;image-rendering:pixelated;border-radius:2px;" />${it.cn_name}</span>`).join("")
           : `<span style="color:var(--muted);font-size:10px;">無裝備</span>`;
         return `
           <tr class="${h.isPlayer ? "is-player" : ""}">
@@ -2976,6 +3227,8 @@ import { getHeroPortraitDataURL, getSkillIconDataURL } from "./pixelRig.js";
       document.getElementById("shop-modal").style.display = "none";
       document.getElementById("info-modal").style.display = "none";
       elGame.style.display = "none";
+      if (elHome) elHome.style.display = "none";
+      rollStagedTeams();
       elLobby.style.display = "flex";
     },
   };

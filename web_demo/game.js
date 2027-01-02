@@ -570,7 +570,8 @@ import { getItemIconDataURL } from "./itemIcons.js";
       x: spawn.x, y: spawn.y, spawnX: spawn.x, spawnY: spawn.y, r: 28,
       fx: team === 0 ? 1 : -1, fy: 0,
       alive: true, level: isAram ? 3 : 1, xp: 0, gold: isAram ? 1400 : 500, totalGold: isAram ? 1400 : 500,
-      kills: 0, deaths: 0, assists: 0, cs: 0, dmgToHeroes: 0,
+      kills: 0, deaths: 0, assists: 0, cs: 0, dmgToHeroes: 0, dmgTaken: 0, healingDone: 0,
+      lastCombatTime: -99, lowHpWait: 0,
       items: [], cds: [0, 0, 0, 0, 0], smiteCd: 0, atkCd: 0,
       blueBuff: 0, redBuff: 0, baronBuff: 0, drakeStacks: 0,
       shield: 0, shieldTimer: 0, status: {},
@@ -675,10 +676,25 @@ import { getItemIconDataURL } from "./itemIcons.js";
     u.hitFlash = 1;
     if (u.kind === "JUNGLE" && attacker && attacker.alive) u.aggroTarget = attacker;
 
-    if (u.kind === "HERO" && attacker && attacker.kind === "HERO") {
+    if (u.kind === "HERO") {
+      u.dmgTaken = (u.dmgTaken || 0) + dmg;
+      u.lastCombatTime = match.elapsed;
+    }
+    if (attacker && attacker.kind === "HERO") {
+      attacker.lastCombatTime = match.elapsed;
+    }
+    if (u.kind === "HERO" && attacker && attacker.kind === "HERO" && attacker.team !== u.team) {
       attacker.dmgToHeroes += dmg;
       match.towers.forEach((t) => {
-        if (t.alive && !t.nexus && t.team === u.team && dist(t, attacker) <= 430) { t.aggroHero = attacker; t.aggroTimer = 3.0; }
+        if (t.alive && !t.nexus && t.team === u.team && dist(t, attacker) <= 430) {
+          t.aggroHero = attacker;
+          t.aggroTimer = 3.0;
+          // Authentic LoL rule: damaging an allied hero IMMEDIATELY switches turret lock onto attacker!
+          if (t.target !== attacker) {
+            t.target = attacker;
+            if (attacker.isPlayer) addFloatText(attacker.x, attacker.y - 34, "⚠️ 遭防禦塔鎖定!", "#f87171");
+          }
+        }
       });
     }
 
@@ -703,14 +719,20 @@ import { getItemIconDataURL } from "./itemIcons.js";
     h.totalGold = (h.totalGold || 0) + amt;
   }
 
-  function healUnit(u, amt) {
-    if (!u.alive || amt <= 0) return;
+  function healUnit(u, amt, healer = null) {
+    if (!u.alive || amt <= 0) return 0;
     const prev = u.hp;
     u.hp = Math.min(u.maxHp, u.hp + amt);
-    if (u.hp - prev >= 8) {
-      addFloatText(u.x, u.y, `+${Math.round(u.hp - prev)}`, "#4ade80");
+    const gained = u.hp - prev;
+    if (gained > 0) {
+      const credit = (healer && healer.kind === "HERO") ? healer : (u.kind === "HERO" ? u : null);
+      if (credit) credit.healingDone = (credit.healingDone || 0) + gained;
+    }
+    if (gained >= 8) {
+      addFloatText(u.x, u.y, `+${Math.round(gained)}`, "#4ade80");
       spawnParticles(u.x, u.y - 12, "#4ade80", 6, 90);
     }
+    return gained;
   }
 
   function gainXp(h, amt) {
@@ -949,7 +971,7 @@ import { getItemIconDataURL } from "./itemIcons.js";
           : match.heroes.filter((a) => a.alive && a.team === h.team && Math.hypot(a.x - cx, a.y - cy) <= Math.max(240, sRad));
         if (!allies.length) allies.push(h);
         allies.forEach((a) => {
-          if (eff === "heal" || sk.heal_amount > 0) healUnit(a, Math.max(110, (sk.heal_amount || 120) + h.ap * 0.4));
+          if (eff === "heal" || sk.heal_amount > 0) healUnit(a, Math.max(110, (sk.heal_amount || 120) + h.ap * 0.4), h);
           if (eff === "shield" || sk.shield_amount > 0) { a.shield = Math.max(a.shield, Math.max(110, (sk.shield_amount || 120) + h.ap * 0.3)); a.shieldTimer = 3.5; }
           if (["ms_buff", "as_buff", "invuln", "stealth"].includes(eff)) applyStatus(a, eff, 3.0);
         });
@@ -1290,44 +1312,63 @@ import { getItemIconDataURL } from "./itemIcons.js";
       return;
     }
 
-    // 2. Low-HP Survival Logic (3-Lane recalls/heals in fountain; ARAM seeks Shrine or plays behind frontmost ally tower!)
+    // 2. Low-HP Survival Logic (3-Lane recalls/heals cleanly in fountain; ARAM seeks Shrine & NEVER camps AFK under tower!)
+    let cautiousLowHp = false;
     if (!isAram) {
       const fountainR = 250 * (match.cfg.worldScale || 1);
-      if (Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < fountainR && hpRatio < 0.88) {
-        h.atkTarget = null; h.moveTarget = null;
+      if (Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < fountainR && hpRatio < 0.90) {
+        h.atkTarget = null; h.moveTarget = null; h.recalling = false;
         return;
       }
-      if (hpRatio < 0.28) {
-        const nearbyEnemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 580, false);
-        if (!nearbyEnemies.length && Math.hypot(h.x - h.spawnX, h.y - h.spawnY) > 900) {
-          if (!h.recalling) { h.recalling = true; h.recallTimer = 4; h.moveTarget = null; h.atkTarget = null; }
+      if (h.recalling) {
+        const threatHero = match.heroes.find((e) => e.alive && e.team !== h.team && dist(h, e) < 420);
+        if (!threatHero) return;
+        h.recalling = false;
+        moveTowardsSafePoint(h, h.spawnX, h.spawnY, 340);
+        return;
+      }
+      if (hpRatio < 0.30) {
+        const nearbyThreatHeroes = match.heroes.filter((e) => e.alive && e.team !== h.team && dist(h, e) < 520);
+        const underTower = !!getEnemyTowerThreatening(h.team, h.x, h.y, 45);
+        if (!nearbyThreatHeroes.length && !underTower && Math.hypot(h.x - h.spawnX, h.y - h.spawnY) > 750) {
+          h.recalling = true; h.recallTimer = 4; h.moveTarget = null; h.atkTarget = null;
           return;
         }
-        moveTowardsSafePoint(h, h.spawnX, h.spawnY, 320);
+        moveTowardsSafePoint(h, h.spawnX, h.spawnY, 340);
         return;
       }
-    } else if (hpRatio < 0.26) {
-      // ARAM: grab active healing Shrine if safe, otherwise hold behind frontmost allied tower (NEVER pace at spawn!)
-      const shrine = match.zones.find((z) => z.kind === "SHRINE" && dist(h, z) < 1100 && !getEnemyTowerThreatening(h.team, z.x, z.y, 60));
-      if (shrine) {
-        moveTowardsSafePoint(h, shrine.x, shrine.y, 320);
-        return;
+    } else {
+      if (hpRatio >= 0.38) h.lowHpWait = 0;
+      if (hpRatio < 0.55) {
+        const shrine = match.zones.find((z) => z.kind === "SHRINE" && dist(h, z) < 1700 && !getEnemyTowerThreatening(h.team, z.x, z.y, 60));
+        if (shrine) {
+          moveTowardsSafePoint(h, shrine.x, shrine.y, 340);
+          return;
+        }
       }
-      const safe = getSafeFallbackPoint(h);
-      const arrived = moveTowardsSafePoint(h, safe.x, safe.y, 280);
-      if (!arrived) return;
-      // If safely behind ally tower, allow long-range poke only (no chasing!)
-      const pokeTarget = getEnemyUnitsInRadius(h.team, h.x, h.y, Math.max(h.atkRange, 480), false)
-        .find((u) => !getEnemyTowerThreatening(h.team, u.x, u.y, 55));
-      if (pokeTarget) {
-        castSkill(h, 1, pokeTarget.x, pokeTarget.y);
-        if (dist(h, pokeTarget) <= h.atkRange) h.atkTarget = pokeTarget;
+      if (hpRatio < 0.25) {
+        cautiousLowHp = true;
+        // Use own self-heal/shield skill immediately if ready!
+        for (let idx = 1; idx <= 3; idx++) {
+          const sk = h.data.skills[idx];
+          if (sk && (sk.effect === "heal" || sk.effect === "shield" || sk.heal_amount > 0)) {
+            if (castSkill(h, idx, h.x, h.y)) break;
+          }
+        }
+        const pressuringHero = match.heroes.find((e) => e.alive && e.team !== h.team && dist(h, e) < 500);
+        if (pressuringHero && (h.lowHpWait || 0) < 3.5) {
+          h.lowHpWait = (h.lowHpWait || 0) + match.aiInterval;
+          const safe = getSafeFallbackPoint(h);
+          moveTowardsSafePoint(h, safe.x, safe.y, 300);
+          return;
+        }
+        // Never sit AFK under tower: after brief kite or when safe, advance behind allied wave/frontline to poke & assist!
+        h.lowHpWait = (h.lowHpWait || 0) + match.aiInterval;
       }
-      return;
     }
 
     // 3. Tower-Safe Target Acquisition (Never dive full-HP enemies hiding under their turret!)
-    const rawEnemies = getEnemyUnitsInRadius(h.team, h.x, h.y, 660, false);
+    const rawEnemies = getEnemyUnitsInRadius(h.team, h.x, h.y, cautiousLowHp ? 760 : 660, false);
     const safeEnemies = rawEnemies.filter((u) => {
       const et = getEnemyTowerThreatening(h.team, u.x, u.y, 55);
       if (u.kind === "HERO" && et) {
@@ -1336,7 +1377,7 @@ import { getItemIconDataURL } from "./itemIcons.js";
         return lethalFinish;
       }
       if (u.kind === "TOWER" || u.kind === "NEXUS") {
-        return hasMinionTankAtTower(h.team, u) && u.target !== h;
+        return hasMinionTankAtTower(h.team, u) && u.target !== h && !cautiousLowHp;
       }
       if (u.kind === "MINION" && et) {
         const canHitOutside = h.data.range_type === "RANGED" && dist(h, et) > 480;
@@ -1356,14 +1397,14 @@ import { getItemIconDataURL } from "./itemIcons.js";
       const order = tgt.kind === "HERO" ? [4, 3, 2, 1] : [1, 2];
       for (const idx of order) {
         const sk = h.data.skills[idx];
-        // Never dash straight into an enemy turret!
-        if ((sk.pattern === "dash" || sk.pattern === "dash_target") && tgtUnderTower) continue;
+        // Never dash straight into an enemy turret or suicide-dash when cautiousLowHp!
+        if ((sk.pattern === "dash" || sk.pattern === "dash_target") && (tgtUnderTower || (cautiousLowHp && tgt.hp > 220 + h.ad * 1.4))) continue;
         if (castSkill(h, idx, tgt.x, tgt.y)) break;
       }
-      if (h.data.range_type === "RANGED" && tgt.kind === "HERO" && d < h.atkRange * 0.52) {
+      if ((h.data.range_type === "RANGED" || cautiousLowHp) && tgt.kind === "HERO" && d < Math.max(h.atkRange * 0.62, 260)) {
         const dx = h.x - tgt.x, dy = h.y - tgt.y, dl = Math.hypot(dx, dy) || 1;
         h.atkTarget = null;
-        h.moveTarget = { x: clamp(h.x + (dx / dl) * 160, match.cfg.minX, match.cfg.maxX), y: clamp(h.y + (dy / dl) * 160, match.cfg.minY, match.cfg.maxY) };
+        h.moveTarget = { x: clamp(h.x + (dx / dl) * 180, match.cfg.minX, match.cfg.maxX), y: clamp(h.y + (dy / dl) * 180, match.cfg.minY, match.cfg.maxY) };
       } else {
         h.atkTarget = tgt;
       }
@@ -1510,7 +1551,12 @@ import { getItemIconDataURL } from "./itemIcons.js";
         h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.16 * dt);
         h.res = Math.min(h.resMax, h.res + h.resMax * 0.22 * dt);
       } else {
-        h.hp = Math.min(h.maxHp, h.hp + (h.hpRegen + (h.redBuff > 0 ? h.maxHp * 0.02 : 0)) * dt);
+        const redRegen = h.redBuff > 0 ? h.maxHp * 0.02 : 0;
+        const aramOocRegen = (match.cfg.mode === "ARAM" && (match.elapsed - (h.lastCombatTime || -99)) >= 4.0) ? h.maxHp * 0.024 : 0;
+        const prevHp = h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + (h.hpRegen + redRegen + aramOocRegen) * dt);
+        const bonusHeal = Math.min(h.hp - prevHp, (redRegen + aramOocRegen) * dt);
+        if (bonusHeal > 0) h.healingDone = (h.healingDone || 0) + bonusHeal;
         if (h.resMax > 0) h.res = Math.min(h.resMax, h.res + (h.mpRegen + (h.blueBuff > 0 ? 22 : 0)) * dt);
       }
 
@@ -1732,11 +1778,27 @@ import { getItemIconDataURL } from "./itemIcons.js";
       if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt * 4);
       if (t.fireCd > 0) t.fireCd -= dt;
       if (t.aggroTimer > 0) { t.aggroTimer -= dt; if (t.aggroTimer <= 0) t.aggroHero = null; }
-      if (!t.target || !t.target.alive || dist(t, t.target) > 430) {
-        if (t.aggroHero && t.aggroHero.alive && dist(t, t.aggroHero) <= 430) t.target = t.aggroHero;
-        else {
-          const near = getEnemyUnitsInRadius(t.team, t.x, t.y, 430, false);
-          t.target = near.find((u) => u.kind === "MINION") || near.find((u) => u.kind === "HERO") || null;
+      const isValidTurretTarget = (u) => u && u.alive && dist(t, u) <= 430 && (u.kind !== "HERO" || isHeroVisibleToTeam(u, t.team));
+      if (t.aggroHero && !isValidTurretTarget(t.aggroHero)) {
+        t.aggroHero = null;
+        t.aggroTimer = 0;
+      }
+      // 1. Immediate LoL override: enemy hero who attacked an allied hero inside range ALWAYS pulls turret aggro!
+      if (t.aggroHero && t.target !== t.aggroHero) {
+        t.target = t.aggroHero;
+      } else if (!isValidTurretTarget(t.target)) {
+        // 2. Sticky lock broken (left range > 430 / died / stealthed): acquire new target by LoL priority:
+        //    Minions (CANNON > MELEE > RANGED, closest first) > Closest visible Enemy Hero!
+        const near = getEnemyUnitsInRadius(t.team, t.x, t.y, 430, false);
+        const minions = near.filter((u) => u.kind === "MINION");
+        if (minions.length) {
+          const rank = (m) => (m.mtype === "CANNON" ? 0 : (m.mtype === "MELEE" ? 1 : 2));
+          minions.sort((a, b) => (rank(a) - rank(b)) || (dist(t, a) - dist(t, b)));
+          t.target = minions[0];
+        } else {
+          const heroes = near.filter((u) => u.kind === "HERO");
+          heroes.sort((a, b) => dist(t, a) - dist(t, b));
+          t.target = heroes[0] || null;
         }
       }
       if (t.target && t.fireCd <= 0) {
@@ -1765,7 +1827,7 @@ import { getItemIconDataURL } from "./itemIcons.js";
         if (d <= p.speed * dt + 16) {
           const dealt = damageUnit(p.target, p.raw, p.dmgType, p.caster, !!p.isCrit);
           if (p.eff) applyStatus(p.target, p.eff, p.ccDur || 1.6);
-          if (p.isAA && p.caster?.lifesteal > 0) healUnit(p.caster, dealt * p.caster.lifesteal);
+          if (p.isAA && p.caster?.lifesteal > 0) healUnit(p.caster, dealt * p.caster.lifesteal, p.caster);
           if (p.splashR > 0) {
             match.heroes.forEach((h) => {
               if (h.alive && h !== p.target && dist(h, p.target) <= p.splashR) damageUnit(h, p.raw * 0.55, p.dmgType, p.caster);
@@ -1797,13 +1859,13 @@ import { getItemIconDataURL } from "./itemIcons.js";
         spawnParticles(z.x, z.y, z.col, 18, 220);
         if (z.r >= 155 && dist(z, match.player) < 950) renderer3d?.triggerShake(0.24, 0.18);
         if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r, true, true).forEach((u) => { damageUnit(u, z.raw, z.dmgType, z.caster); applyStatus(u, z.eff, z.ccDur || 1.5); });
-        if (z.heal > 0) match.heroes.filter((a) => a.alive && a.team === z.team && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal));
+        if (z.heal > 0) match.heroes.filter((a) => a.alive && a.team === z.team && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal, z.caster));
       } else if (z.kind === "FIELD" || z.kind === "SHRINE") {
         z.tick += dt;
         if (z.tick >= 0.5) {
           z.tick -= 0.5;
           if (z.dmgType !== "NONE") getEnemyUnitsInRadius(z.team, z.x, z.y, z.r, true, true).forEach((u) => { damageUnit(u, z.raw / 6, z.dmgType, z.caster); applyStatus(u, z.eff, 0.8); });
-          if (z.heal > 0) match.heroes.filter((a) => a.alive && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal / 8));
+          if (z.heal > 0) match.heroes.filter((a) => a.alive && dist(a, z) <= z.r).forEach((a) => healUnit(a, z.heal / 8, z.caster || a));
         }
       } else if (z.kind === "TURRET") {
         z.tick += dt;
@@ -1824,23 +1886,16 @@ import { getItemIconDataURL } from "./itemIcons.js";
     match.pings = match.pings.filter((p) => { p.age += dt; return p.age < 2.8; });
     match.clickPings = match.clickPings.filter((p) => { p.age += dt; return p.age < 0.45; });
 
-    // Smooth camera follow (full arena freedom in 3D perspective mode!)
-    let targetCamX, targetCamY;
-    if (renderer3d && renderer3d.ready && !renderer3d.failed) {
-      if (match.cfg.mode === "ARAM") {
-        targetCamX = clamp(match.player.x, 600, match.cfg.w - 600);
-        targetCamY = match.cfg.h * 0.5;
-      } else {
-        targetCamX = clamp(match.player.x, 450, match.cfg.w - 450);
-        targetCamY = clamp(match.player.y, 450, match.cfg.h - 450);
-      }
-    } else {
+    // Smooth camera follow — always track player cleanly across full arena (including ARAM bridge edges & spawns!)
+    let targetCamX = match.player.x;
+    let targetCamY = match.player.y;
+    if (!(renderer3d && renderer3d.ready && !renderer3d.failed)) {
       const halfW = canvas.width / 2, halfH = canvas.height / 2;
       targetCamX = clamp(match.player.x, Math.min(halfW, match.cfg.w / 2), Math.max(match.cfg.w - halfW, match.cfg.w / 2));
       targetCamY = clamp(match.player.y, Math.min(halfH, match.cfg.h / 2), Math.max(match.cfg.h - halfH, match.cfg.h / 2));
     }
-    match.camX += (targetCamX - match.camX) * Math.min(1, dt * 9);
-    match.camY += (targetCamY - match.camY) * Math.min(1, dt * 9);
+    match.camX += (targetCamX - match.camX) * Math.min(1, dt * 10);
+    match.camY += (targetCamY - match.camY) * Math.min(1, dt * 10);
   }
 
   // ==================== STUDIO-GRADE 3D + 2D HUD RENDERER ====================
@@ -3156,7 +3211,9 @@ import { getItemIconDataURL } from "./itemIcons.js";
     }
     document.getElementById("end-summary").textContent = `${modeName} ｜ 比賽時間 ${mins}:${secs} ｜ 總擊殺 藍 ${match.blueKills} : ${match.redKills} 紅`;
 
-    const scoreOf = (h) => h.kills * 3 + h.assists * 1.5 - h.deaths * 1.2 + h.dmgToHeroes / 1200 + h.cs * 0.06;
+    const scoreOf = (h) =>
+      h.kills * 3 + h.assists * 1.5 - h.deaths * 1.2 +
+      (h.dmgToHeroes || 0) / 1200 + (h.dmgTaken || 0) / 2600 + (h.healingDone || 0) / 1800 + h.cs * 0.06;
     const renderTeamTable = (teamIdx, label, cls, isWinner) => {
       const members = match.heroes.filter((h) => h.team === teamIdx);
       let topHero = members[0], topScore = -Infinity;
@@ -3164,6 +3221,8 @@ import { getItemIconDataURL } from "./itemIcons.js";
       const teamGold = members.reduce((s, h) => s + Math.round(h.totalGold || h.gold), 0);
       const teamKills = members.reduce((s, h) => s + h.kills, 0);
       const teamDmg = members.reduce((s, h) => s + Math.round(h.dmgToHeroes || 0), 0);
+      const teamTaken = members.reduce((s, h) => s + Math.round(h.dmgTaken || 0), 0);
+      const teamHeal = members.reduce((s, h) => s + Math.round(h.healingDone || 0), 0);
 
       const rows = members.map((h) => {
         const badges = [
@@ -3187,6 +3246,8 @@ import { getItemIconDataURL } from "./itemIcons.js";
             <td style="font-weight:800;white-space:nowrap;">${h.kills} / <span style="color:#fda4af;">${h.deaths}</span> / ${h.assists}</td>
             <td>${h.cs}</td>
             <td style="color:#7dd3fc;font-weight:700;">${Math.round(h.dmgToHeroes || 0).toLocaleString()}</td>
+            <td style="color:#fca5a5;font-weight:700;">${Math.round(h.dmgTaken || 0).toLocaleString()}</td>
+            <td style="color:#4ade80;font-weight:700;">${Math.round(h.healingDone || 0).toLocaleString()}</td>
             <td style="color:#facc15;font-weight:700;">${Math.round(h.totalGold || h.gold).toLocaleString()}G</td>
             <td><div class="end-items-cell">${itemPills}</div></td>
           </tr>
@@ -3198,11 +3259,11 @@ import { getItemIconDataURL } from "./itemIcons.js";
         <div class="end-team-block">
           <div class="end-team-hdr ${cls}">
             <span>${label}${statusTag}</span>
-            <span>擊殺 ${teamKills} ｜ 總傷害 ${teamDmg.toLocaleString()} ｜ 總經濟 ${teamGold.toLocaleString()}G</span>
+            <span>擊殺 ${teamKills} ｜ 輸出 ${teamDmg.toLocaleString()} ｜ 承傷 ${teamTaken.toLocaleString()} ｜ 治療 ${teamHeal.toLocaleString()} ｜ 經濟 ${teamGold.toLocaleString()}G</span>
           </div>
           <div style="overflow-x:auto;">
             <table class="end-table">
-              <thead><tr><th>英雄</th><th>K/D/A</th><th>補刀</th><th>英雄傷害</th><th>總經濟</th><th>最終出裝</th></tr></thead>
+              <thead><tr><th>英雄</th><th>K/D/A</th><th>補刀</th><th>製造傷害</th><th>承受傷害</th><th>恢復治療</th><th>總經濟</th><th>最終出裝</th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>

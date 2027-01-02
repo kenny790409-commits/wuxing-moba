@@ -70,7 +70,10 @@ func _process(delta: float) -> void:
 		if _aggro_timer <= 0.0:
 			_aggro_hero = null
 
-	if current_target == null or not is_instance_valid(current_target) or not current_target.is_alive or global_position.distance_to(current_target.global_position) > attack_range:
+	if _aggro_hero != null and is_instance_valid(_aggro_hero) and _aggro_hero.is_alive and global_position.distance_to(_aggro_hero.global_position) <= attack_range:
+		if current_target != _aggro_hero:
+			current_target = _aggro_hero
+	elif current_target == null or not is_instance_valid(current_target) or not current_target.is_alive or global_position.distance_to(current_target.global_position) > attack_range:
 		current_target = _acquire_target()
 
 	if current_target != null and _fire_cd <= 0.0:
@@ -84,19 +87,25 @@ func _acquire_target() -> BaseUnit:
 	if arena == null:
 		return null
 	var enemies: Array = arena.get_enemy_units_in_radius(team, global_position, attack_range)
-	var nearest_minion: BaseUnit = null
+	var best_minion: BaseUnit = null
+	var best_m_rank := 99
+	var best_m_dist := INF
 	var nearest_hero: BaseUnit = null
-	var m_dist := INF
 	var h_dist := INF
 	for u in enemies:
 		var d := global_position.distance_to(u.global_position)
-		if u.unit_kind == "MINION" and d < m_dist:
-			m_dist = d
-			nearest_minion = u
+		if u.unit_kind == "MINION":
+			var m_rank := 1
+			if "minion_type" in u:
+				m_rank = 0 if u.minion_type == "CANNON" else (1 if u.minion_type == "MELEE" else 2)
+			if m_rank < best_m_rank or (m_rank == best_m_rank and d < best_m_dist):
+				best_m_rank = m_rank
+				best_m_dist = d
+				best_minion = u
 		elif u.unit_kind == "HERO" and d < h_dist:
 			h_dist = d
 			nearest_hero = u
-	return nearest_minion if nearest_minion != null else nearest_hero
+	return best_minion if best_minion != null else nearest_hero
 
 
 func _fire_at(tgt: BaseUnit) -> void:

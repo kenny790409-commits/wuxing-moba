@@ -54,16 +54,24 @@ export function toonMat(hex, emissiveHex = null, emissiveIntensity = 0.0) {
   return m;
 }
 
-// Reusable low-poly stylized geometries for blazing 60fps performance across 40+ rigged 3D characters
+// Reusable low-poly stylized anatomical geometries for sleek humanoid silhouettes at 60fps
 const G = {
-  box:      new THREE.BoxGeometry(1, 1, 1),
-  sphere:   new THREE.SphereGeometry(0.5, 10, 8),
-  sphereHi: new THREE.SphereGeometry(0.5, 12, 10),
-  cyl:      new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-  cone:     new THREE.ConeGeometry(0.5, 1, 8),
-  cone4:    new THREE.ConeGeometry(0.5, 1, 4),
-  torus:    new THREE.TorusGeometry(0.5, 0.12, 6, 14),
-  octa:     new THREE.OctahedronGeometry(0.5, 0),
+  box:        new THREE.BoxGeometry(1, 1, 1),
+  sphere:     new THREE.SphereGeometry(0.5, 10, 8),
+  sphereHi:   new THREE.SphereGeometry(0.5, 16, 12),
+  headSphere: new THREE.SphereGeometry(0.5, 18, 14),
+  hairDome:   new THREE.SphereGeometry(0.52, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+  faceCurved: new THREE.CylinderGeometry(0.506, 0.445, 0.60, 16, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
+  capsule:    new THREE.CapsuleGeometry(0.5, 0.72, 6, 12),
+  torso:      new THREE.CylinderGeometry(0.50, 0.32, 1, 12),
+  pelvis:     new THREE.CylinderGeometry(0.32, 0.42, 1, 12),
+  skirt:      new THREE.CylinderGeometry(0.34, 0.64, 1, 12),
+  sleeve:     new THREE.CylinderGeometry(0.34, 0.56, 1, 10),
+  cyl:        new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
+  cone:       new THREE.ConeGeometry(0.5, 1, 10),
+  cone4:      new THREE.ConeGeometry(0.5, 1, 4),
+  torus:      new THREE.TorusGeometry(0.5, 0.12, 6, 14),
+  octa:       new THREE.OctahedronGeometry(0.5, 0),
 };
 
 function makePart(geo, mat, sx = 1, sy = 1, sz = 1, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0) {
@@ -77,59 +85,67 @@ function makePart(geo, mat, sx = 1, sy = 1, sz = 1, px = 0, py = 0, pz = 0, rx =
   return m;
 }
 
-// Reusable crisp pixel-art chibi face CanvasTexture (eyes + rosy cheeks + brows + mouth/mask)
+// Reusable crisp anime-humanoid face CanvasTexture wrapping smoothly around the rounded head
 const FACE_TEX_CACHE = new Map();
 function getFaceTexture(skinHex, eyeHex, hasMask, maskHex, hasBeard, beardHex) {
-  const key = `${skinHex}_${eyeHex}_${hasMask}_${maskHex}_${hasBeard}_${beardHex}`;
+  const key = `${skinHex}_${eyeHex}_${hasMask}_${maskHex}_${hasBeard}_${beardHex}_v2`;
   if (FACE_TEX_CACHE.has(key)) return FACE_TEX_CACHE.get(key);
   const c = document.createElement("canvas");
-  c.width = 32; c.height = 32;
+  c.width = 64; c.height = 64;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = skinHex;
-  ctx.fillRect(0, 0, 32, 32);
-  // Subtle chin shading
-  ctx.fillStyle = "rgba(120,60,40,0.18)";
-  ctx.fillRect(0, 26, 32, 6);
+  ctx.clearRect(0, 0, 64, 64);
 
-  // Cute large chibi pixel eyes (with crisp white anime highlight sparkle!)
-  ctx.fillStyle = eyeHex;
-  ctx.fillRect(7, 13, 5, 7);
-  ctx.fillRect(20, 13, 5, 7);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(8, 14, 2, 2);
-  ctx.fillRect(21, 14, 2, 2);
-  ctx.fillStyle = "rgba(255,255,255,0.65)";
-  ctx.fillRect(10, 18, 1, 1);
-  ctx.fillRect(23, 18, 1, 1);
+  // Expressive anime-humanoid eyes with upper lash, iris tone, and twin sparkles
+  const drawEye = (cx) => {
+    ctx.fillStyle = "#1a1120";
+    ctx.fillRect(cx - 6, 23, 12, 3); // upper lash line
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(cx - 5, 26, 10, 9); // sclera
+    ctx.fillStyle = eyeHex;
+    ctx.fillRect(cx - 4, 26, 8, 9); // iris
+    ctx.fillStyle = "#0e0814";
+    ctx.fillRect(cx - 2, 28, 4, 5); // pupil
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(cx - 3, 27, 3, 3); // bright catchlight
+    ctx.fillRect(cx + 1, 32, 2, 2); // lower sparkle
+  };
+  drawEye(20);
+  drawEye(44);
 
-  // Eyebrows
+  // Refined angled eyebrows
   ctx.fillStyle = "#2b1c26";
-  ctx.fillRect(7, 10, 5, 2);
-  ctx.fillRect(20, 10, 5, 2);
+  ctx.fillRect(14, 18, 12, 2);
+  ctx.fillRect(38, 18, 12, 2);
 
-  // Rosy cheeks
-  ctx.fillStyle = "#f28b8b";
-  ctx.fillRect(4, 20, 4, 2);
-  ctx.fillRect(24, 20, 4, 2);
+  // Subtle nose bridge shadow & soft rosy blush
+  ctx.fillStyle = "rgba(155, 86, 68, 0.45)";
+  ctx.fillRect(31, 35, 2, 4);
+  ctx.fillStyle = "rgba(242, 128, 128, 0.45)";
+  ctx.fillRect(10, 36, 8, 3);
+  ctx.fillRect(46, 36, 8, 3);
 
-  // Cute tiny smile OR assassin mask OR elder beard
+  // Mouth / ninja mask / martial elder beard
   if (hasMask) {
     ctx.fillStyle = maskHex;
-    ctx.fillRect(2, 20, 28, 12);
+    ctx.fillRect(6, 38, 52, 24);
     ctx.fillStyle = "#1b121c";
-    ctx.fillRect(2, 20, 28, 1);
+    ctx.fillRect(6, 38, 52, 2);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(12, 43, 40, 2);
   } else if (hasBeard) {
     ctx.fillStyle = beardHex;
-    ctx.fillRect(8, 22, 16, 10);
-    ctx.fillRect(11, 20, 10, 3);
+    ctx.fillRect(16, 44, 32, 18);
+    ctx.fillRect(22, 40, 20, 6);
   } else {
-    ctx.fillStyle = "#8a4a42";
-    ctx.fillRect(14, 22, 4, 2);
+    ctx.fillStyle = "#9c4e46";
+    ctx.fillRect(27, 45, 10, 2);
+    ctx.fillStyle = "rgba(210, 110, 105, 0.5)";
+    ctx.fillRect(29, 47, 6, 2);
   }
 
   const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.colorSpace = THREE.SRGBColorSpace;
   FACE_TEX_CACHE.set(key, tex);
@@ -149,77 +165,75 @@ function build3DWeapon(weaponType, primaryHex, trimHex, accentHex) {
 
   switch (weaponType) {
     case "spear":
-      // Long crimson/wood spear + gleaming halberd blade + red tassel (like top-center hero in reference!)
-      grp.add(makePart(G.cyl, mWood, 0.08, 2.2, 0.08, 0, 0.55, 0));
-      grp.add(makePart(G.cone, mTrim, 0.22, 0.30, 0.22, 0, 1.48, 0, Math.PI, 0, 0));
-      grp.add(makePart(G.cone4, mSteelHi, 0.22, 0.68, 0.10, 0, 1.92, 0));
-      grp.add(makePart(G.box, mGold, 0.32, 0.12, 0.12, 0.12, 1.62, 0, 0, 0, -0.45));
+      grp.add(makePart(G.cyl, mWood, 0.08, 2.35, 0.08, 0, 0.62, 0));
+      grp.add(makePart(G.cone, mTrim, 0.22, 0.30, 0.22, 0, 1.60, 0, Math.PI, 0, 0));
+      grp.add(makePart(G.cone4, mSteelHi, 0.22, 0.72, 0.10, 0, 2.04, 0));
+      grp.add(makePart(G.box, mGold, 0.32, 0.11, 0.11, 0.12, 1.72, 0, 0, 0, -0.45));
       break;
     case "folding_fan":
-      // Oversized ornate golden folding fan (like screenshot's golden fan!)
-      grp.add(makePart(G.box, mWood, 0.10, 0.28, 0.08, 0, 0.08, 0));
+      grp.add(makePart(G.cyl, mWood, 0.09, 0.28, 0.09, 0, 0.08, 0));
       for (let i = -3; i <= 3; i++) {
         const a = i * 0.22;
-        grp.add(makePart(G.box, i % 2 === 0 ? mGold : mTrim, 0.14, 0.72, 0.06, Math.sin(a) * 0.38, 0.22 + Math.cos(a) * 0.38, 0, 0, 0, -a));
+        grp.add(makePart(G.box, i % 2 === 0 ? mGold : mTrim, 0.14, 0.72, 0.05, Math.sin(a) * 0.38, 0.22 + Math.cos(a) * 0.38, 0, 0, 0, -a));
       }
       break;
     case "sword":
     case "greatsword": {
-      const len = weaponType === "greatsword" ? 1.55 : 1.18;
+      const len = weaponType === "greatsword" ? 1.65 : 1.24;
       const w = weaponType === "greatsword" ? 0.24 : 0.14;
-      grp.add(makePart(G.cyl, mWood, 0.08, 0.36, 0.08, 0, 0, 0));
-      grp.add(makePart(G.box, mGold, 0.42, 0.10, 0.12, 0, 0.20, 0));
-      grp.add(makePart(G.box, mSteel, w, len, 0.07, 0, 0.24 + len * 0.5, 0));
-      grp.add(makePart(G.cone4, mSteelHi, w * 1.1, 0.32, 0.08, 0, 0.24 + len + 0.14, 0));
-      grp.add(makePart(G.box, mGlow, 0.05, len * 0.75, 0.09, 0, 0.24 + len * 0.45, 0));
+      grp.add(makePart(G.cyl, mWood, 0.07, 0.36, 0.07, 0, 0, 0));
+      grp.add(makePart(G.box, mGold, 0.42, 0.09, 0.12, 0, 0.20, 0));
+      grp.add(makePart(G.box, mSteel, w, len, 0.06, 0, 0.24 + len * 0.5, 0));
+      grp.add(makePart(G.cone4, mSteelHi, w * 1.1, 0.34, 0.07, 0, 0.24 + len + 0.15, 0));
+      grp.add(makePart(G.box, mGlow, 0.05, len * 0.75, 0.08, 0, 0.24 + len * 0.45, 0));
       break;
     }
     case "saber":
-      grp.add(makePart(G.cyl, mWood, 0.08, 0.36, 0.08, 0, 0, 0));
+      grp.add(makePart(G.cyl, mWood, 0.07, 0.36, 0.07, 0, 0, 0));
       grp.add(makePart(G.cyl, mGold, 0.24, 0.08, 0.24, 0, 0.20, 0));
-      grp.add(makePart(G.box, mSteelHi, 0.22, 1.12, 0.07, 0.06, 0.78, 0, 0, 0, -0.14));
+      grp.add(makePart(G.box, mSteelHi, 0.20, 1.18, 0.06, 0.06, 0.80, 0, 0, 0, -0.14));
       break;
     case "twin_daggers":
       grp.add(makePart(G.box, mGold, 0.24, 0.08, 0.08, 0, 0.12, 0));
-      grp.add(makePart(G.cone4, mSteelHi, 0.16, 0.85, 0.08, 0, 0.56, 0));
-      grp.add(makePart(G.box, mGlow, 0.06, 0.55, 0.10, 0, 0.44, 0));
+      grp.add(makePart(G.cone4, mSteelHi, 0.15, 0.88, 0.07, 0, 0.58, 0));
+      grp.add(makePart(G.box, mGlow, 0.06, 0.56, 0.09, 0, 0.45, 0));
       break;
     case "axe":
-      grp.add(makePart(G.cyl, mWood, 0.09, 1.55, 0.09, 0, 0.55, 0));
-      grp.add(makePart(G.box, mSteel, 0.62, 0.48, 0.14, 0.18, 1.18, 0));
-      grp.add(makePart(G.box, mSteelHi, 0.14, 0.56, 0.16, 0.48, 1.18, 0));
-      grp.add(makePart(G.box, mGold, 0.22, 0.22, 0.20, 0, 1.18, 0));
+      grp.add(makePart(G.cyl, mWood, 0.09, 1.65, 0.09, 0, 0.60, 0));
+      grp.add(makePart(G.box, mSteel, 0.62, 0.48, 0.13, 0.18, 1.24, 0));
+      grp.add(makePart(G.box, mSteelHi, 0.14, 0.56, 0.15, 0.48, 1.24, 0));
+      grp.add(makePart(G.sphere, mGold, 0.24, 0.24, 0.24, 0, 1.24, 0));
       break;
     case "shield_sword":
-      grp.add(makePart(G.box, toonMat(primaryHex), 0.72, 0.92, 0.16, 0.15, 0.35, 0.20));
-      grp.add(makePart(G.box, mGold, 0.46, 0.66, 0.19, 0.15, 0.35, 0.20));
-      grp.add(makePart(G.cone4, mSteelHi, 0.16, 0.95, 0.08, -0.18, 0.82, 0));
+      grp.add(makePart(G.cyl, toonMat(primaryHex), 0.78, 0.14, 0.94, 0.16, 0.36, 0.22, Math.PI / 2, 0, 0));
+      grp.add(makePart(G.cyl, mGold, 0.50, 0.17, 0.64, 0.16, 0.36, 0.22, Math.PI / 2, 0, 0));
+      grp.add(makePart(G.cone4, mSteelHi, 0.16, 0.98, 0.08, -0.18, 0.84, 0));
       break;
     case "bow":
-      grp.add(makePart(G.torus, mWood, 0.95, 0.95, 0.55, 0, 0.45, 0.1, 0, Math.PI / 2, 0));
-      grp.add(makePart(G.cyl, mGlow, 0.05, 1.15, 0.05, 0, 0.45, 0.35, Math.PI / 2, 0, 0));
+      grp.add(makePart(G.torus, mWood, 0.98, 0.98, 0.52, 0, 0.45, 0.1, 0, Math.PI / 2, 0));
+      grp.add(makePart(G.cyl, mGlow, 0.05, 1.18, 0.05, 0, 0.45, 0.35, Math.PI / 2, 0, 0));
       break;
     case "staff":
-      grp.add(makePart(G.cyl, mWood, 0.09, 1.85, 0.09, 0, 0.55, 0));
-      grp.add(makePart(G.torus, mGold, 0.42, 0.42, 0.42, 0, 1.62, 0));
-      grp.add(makePart(G.octa, mGlow, 0.28, 0.36, 0.28, 0, 1.62, 0));
+      grp.add(makePart(G.cyl, mWood, 0.08, 1.98, 0.08, 0, 0.60, 0));
+      grp.add(makePart(G.torus, mGold, 0.42, 0.42, 0.42, 0, 1.70, 0));
+      grp.add(makePart(G.octa, mGlow, 0.28, 0.36, 0.28, 0, 1.70, 0));
       break;
     case "guqin":
-      grp.add(makePart(G.box, mWood, 0.38, 1.15, 0.14, 0, 0.42, 0.12));
-      grp.add(makePart(G.box, mGold, 0.22, 0.95, 0.16, 0, 0.42, 0.12));
+      grp.add(makePart(G.capsule, mWood, 0.26, 0.72, 0.14, 0, 0.44, 0.12));
+      grp.add(makePart(G.box, mGold, 0.18, 0.88, 0.16, 0, 0.44, 0.12));
       break;
     case "talisman":
-      grp.add(makePart(G.box, mGold, 0.44, 0.78, 0.07, 0, 0.48, 0));
-      grp.add(makePart(G.box, toonMat("#e63946", "#ff4d4d", 0.4), 0.18, 0.46, 0.09, 0, 0.48, 0));
+      grp.add(makePart(G.box, mGold, 0.42, 0.78, 0.06, 0, 0.48, 0));
+      grp.add(makePart(G.box, toonMat("#e63946", "#ff4d4d", 0.4), 0.18, 0.46, 0.08, 0, 0.48, 0));
       break;
     case "umbrella":
-      grp.add(makePart(G.cyl, mWood, 0.07, 1.35, 0.07, 0, 0.55, 0));
-      grp.add(makePart(G.cone, mTrim, 1.15, 0.42, 1.15, 0, 1.25, 0));
-      grp.add(makePart(G.sphere, mGold, 0.18, 0.18, 0.18, 0, 1.48, 0));
+      grp.add(makePart(G.cyl, mWood, 0.07, 1.45, 0.07, 0, 0.60, 0));
+      grp.add(makePart(G.cone, mTrim, 1.18, 0.42, 1.18, 0, 1.32, 0));
+      grp.add(makePart(G.sphere, mGold, 0.18, 0.18, 0.18, 0, 1.54, 0));
       break;
     case "gourd":
-      grp.add(makePart(G.sphere, mGold, 0.48, 0.48, 0.48, 0, 0.25, 0));
-      grp.add(makePart(G.sphere, mGold, 0.32, 0.34, 0.32, 0, 0.62, 0));
+      grp.add(makePart(G.sphereHi, mGold, 0.48, 0.48, 0.48, 0, 0.25, 0));
+      grp.add(makePart(G.sphereHi, mGold, 0.32, 0.34, 0.32, 0, 0.62, 0));
       grp.add(makePart(G.torus, mTrim, 0.34, 0.34, 0.34, 0, 0.46, 0, Math.PI / 2, 0, 0));
       break;
     case "whip":
@@ -235,43 +249,45 @@ function build3DWeapon(weaponType, primaryHex, trimHex, accentHex) {
   return grp;
 }
 
-// -------------------- 3D SPIRIT TIGER / LION / WOLF MOUNT (LIKE REFERENCE SCREENSHOT!) --------------------
+// -------------------- 3D SCULPTED SPIRIT TIGER / WOLF MOUNT --------------------
 
 function build3DMount(mountHex, accentHex) {
   const mount = new THREE.Group();
   const mFur = toonMat(mountHex);
   const mMane = toonMat("#e88c30");
   const mBelly = toonMat("#fae3b8");
-  const mNose = toonMat("#38b6ff"); // Cute blue tiger snout like screenshot!
-  const mEye = toonMat("#ffffff", "#ffffff", 0.3);
+  const mNose = toonMat("#38b6ff");
+  const mEye = toonMat("#ffffff", "#ffffff", 0.35);
 
-  // Chubby stylized 3D tiger body
-  mount.add(makePart(G.box, mFur, 0.78, 0.52, 1.05, 0, 0.52, 0));
-  mount.add(makePart(G.box, mBelly, 0.56, 0.20, 0.86, 0, 0.34, 0));
-  // Cute chunky head facing +Z
+  // Sculpted organic tiger torso & chest (rounded capsules instead of boxes)
+  mount.add(makePart(G.capsule, mFur, 0.56, 0.68, 0.56, 0, 0.60, 0, Math.PI / 2, 0, 0));
+  mount.add(makePart(G.sphereHi, mFur, 0.64, 0.58, 0.62, 0, 0.64, 0.32));
+  mount.add(makePart(G.capsule, mBelly, 0.40, 0.54, 0.32, 0, 0.44, 0.02, Math.PI / 2, 0, 0));
+
+  // Sculpted feline head facing +Z
   const head = new THREE.Group();
-  head.position.set(0, 0.66, 0.62);
-  head.add(makePart(G.box, mFur, 0.66, 0.54, 0.56, 0, 0, 0));
-  head.add(makePart(G.box, mMane, 0.74, 0.58, 0.22, 0, 0.02, -0.18));
-  head.add(makePart(G.box, mNose, 0.24, 0.16, 0.18, 0, -0.06, 0.30));
-  head.add(makePart(G.box, mEye, 0.12, 0.12, 0.06, -0.18, 0.08, 0.28));
-  head.add(makePart(G.box, mEye, 0.12, 0.12, 0.06, 0.18, 0.08, 0.28));
-  head.add(makePart(G.cone, mFur, 0.22, 0.26, 0.22, -0.24, 0.32, 0));
-  head.add(makePart(G.cone, mFur, 0.22, 0.26, 0.22, 0.24, 0.32, 0));
+  head.position.set(0, 0.82, 0.72);
+  head.add(makePart(G.sphereHi, mFur, 0.60, 0.54, 0.56, 0, 0, 0));
+  head.add(makePart(G.torus, mMane, 0.62, 0.62, 0.85, 0, 0.02, -0.14));
+  head.add(makePart(G.sphere, mNose, 0.24, 0.18, 0.22, 0, -0.06, 0.28));
+  head.add(makePart(G.sphere, mEye, 0.11, 0.11, 0.08, -0.16, 0.08, 0.24));
+  head.add(makePart(G.sphere, mEye, 0.11, 0.11, 0.08, 0.16, 0.08, 0.24));
+  head.add(makePart(G.cone, mFur, 0.20, 0.26, 0.18, -0.22, 0.28, 0));
+  head.add(makePart(G.cone, mFur, 0.20, 0.26, 0.18, 0.22, 0.28, 0));
   mount.add(head);
 
-  // 4 articulated 3D paws
-  const legFL = makePart(G.box, mFur, 0.24, 0.42, 0.24, -0.26, 0.21, 0.36);
-  const legFR = makePart(G.box, mFur, 0.24, 0.42, 0.24, 0.26, 0.21, 0.36);
-  const legBL = makePart(G.box, mFur, 0.24, 0.42, 0.24, -0.26, 0.21, -0.36);
-  const legBR = makePart(G.box, mFur, 0.24, 0.42, 0.24, 0.26, 0.21, -0.36);
-  const tail = makePart(G.box, mMane, 0.18, 0.18, 0.46, 0, 0.62, -0.68, 0.55, 0, 0);
+  // 4 sculpted rounded beast legs
+  const legFL = makePart(G.capsule, mFur, 0.20, 0.34, 0.20, -0.25, 0.28, 0.38);
+  const legFR = makePart(G.capsule, mFur, 0.20, 0.34, 0.20, 0.25, 0.28, 0.38);
+  const legBL = makePart(G.capsule, mFur, 0.20, 0.34, 0.20, -0.25, 0.28, -0.38);
+  const legBR = makePart(G.capsule, mFur, 0.20, 0.34, 0.20, 0.25, 0.28, -0.38);
+  const tail = makePart(G.capsule, mMane, 0.13, 0.36, 0.13, 0, 0.72, -0.68, 1.05, 0, 0);
   mount.add(legFL, legFR, legBL, legBR, tail);
 
   return { group: mount, legs: [legFL, legFR, legBL, legBR], head, tail };
 }
 
-// -------------------- TRUE 3D ARTICULATED CHIBI HERO RIG BUILDER (ALL 200 HEROES!) --------------------
+// -------------------- SCULPTED ANIME-HUMANOID 3D HERO RIG BUILDER (ALL 200 HEROES!) --------------------
 
 export function create3DHeroRig(hero) {
   const app = getHeroAppearance(hero);
@@ -291,7 +307,7 @@ export function create3DHeroRig(hero) {
     /金|陽|黃/.test(txt) ? "#e0a943" :
     /青|翠|竹|木|柳/.test(txt) ? "#3b8f72" :
     hairPool[h % hairPool.length];
-  const skinHex = "#ffd2b0";
+  const skinHex = "#ffd4b4";
 
   const mRobe = toonMat(primaryHex);
   const mRobeDk = toonMat(primaryDark);
@@ -314,166 +330,206 @@ export function create3DHeroRig(hero) {
     bodyPivot.add(mountRig.group);
   }
 
-  // Hips / Pelvis (raised on mount if mounted!)
+  // Natural Humanoid Pelvis / Hips (~3.6-head stylized athletic anime-humanoid proportions!)
   const hips = new THREE.Group();
-  hips.position.y = app.hasMount ? 0.88 : 0.48;
+  hips.position.y = app.hasMount ? 1.06 : 0.88;
   bodyPivot.add(hips);
 
-  // Articulated 3D Legs
-  const legL = new THREE.Group(); legL.position.set(-0.18, 0, 0);
-  const legR = new THREE.Group(); legR.position.set(0.18, 0, 0);
+  // Articulated Sculpted Humanoid Legs (Thigh + Calf + Boot + Cuff)
+  const legL = new THREE.Group(); legL.position.set(-0.145, 0, 0);
+  const legR = new THREE.Group(); legR.position.set(0.145, 0, 0);
+  const thighMat = app.outfitStyle === "armor" ? mRobeDk : mRobe;
   const bootMat = app.outfitStyle === "armor" ? mSteel : mRobeDk;
-  legL.add(makePart(G.box, bootMat, 0.24, 0.44, 0.26, 0, -0.22, 0));
-  legR.add(makePart(G.box, bootMat, 0.24, 0.44, 0.26, 0, -0.22, 0));
+  const buildLeg = (grp) => {
+    grp.add(makePart(G.capsule, thighMat, 0.19, 0.27, 0.20, 0, -0.22, 0));
+    grp.add(makePart(G.sphere, mGold, 0.15, 0.12, 0.16, 0, -0.42, 0.03)); // knee guard
+    grp.add(makePart(G.capsule, bootMat, 0.16, 0.26, 0.17, 0, -0.60, -0.01));
+    grp.add(makePart(G.sphere, bootMat, 0.17, 0.11, 0.26, 0, -0.81, 0.06)); // sculpted boot foot
+  };
+  buildLeg(legL);
+  buildLeg(legR);
   if (!app.hasMount) {
+    hips.add(legL, legR);
+  } else {
+    // Seated rider legs flanking the spirit beast
+    legL.position.set(-0.32, -0.04, 0.05); legL.rotation.z = -0.25; legL.rotation.x = -0.35;
+    legR.position.set(0.32, -0.04, 0.05); legR.rotation.z = 0.25; legR.rotation.x = -0.35;
     hips.add(legL, legR);
   }
 
-  // Spine & Sculpted 3D Eastern Torso / Armor / Hanfu Robe
+  // Sculpted Waist, Pelvis & Athletic Tapered Humanoid Torso
   const spine = new THREE.Group();
   hips.add(spine);
+  spine.add(makePart(G.pelvis, mRobeDk, 0.52, 0.22, 0.36, 0, 0.02, 0));
   if (app.outfitStyle === "armor") {
-    spine.add(makePart(G.box, mRobe, 0.66, 0.62, 0.44, 0, 0.34, 0));
-    spine.add(makePart(G.box, mGold, 0.70, 0.14, 0.48, 0, 0.14, 0));
-    // Sculpted 3D armored shoulder pauldrons
-    spine.add(makePart(G.sphere, mSteel, 0.36, 0.28, 0.36, -0.44, 0.56, 0));
-    spine.add(makePart(G.sphere, mSteel, 0.36, 0.28, 0.36, 0.44, 0.56, 0));
-    spine.add(makePart(G.box, mTrim, 0.30, 0.30, 0.48, 0, 0.42, 0));
+    // Athletic V-tapered armored torso + waist belt + side tassets + rounded pauldrons
+    spine.add(makePart(G.torso, mRobe, 0.66, 0.66, 0.42, 0, 0.45, 0));
+    spine.add(makePart(G.torso, mSteel, 0.56, 0.32, 0.45, 0, 0.56, 0.02)); // sculpted breastplate
+    spine.add(makePart(G.cyl, mGold, 0.44, 0.11, 0.38, 0, 0.14, 0)); // waist belt
+    spine.add(makePart(G.capsule, mTrim, 0.18, 0.22, 0.08, 0, -0.06, 0.20, -0.14, 0, 0)); // front loin guard
+    spine.add(makePart(G.capsule, mRobeDk, 0.16, 0.24, 0.24, -0.27, -0.04, 0, 0, 0, -0.22)); // left tasset
+    spine.add(makePart(G.capsule, mRobeDk, 0.16, 0.24, 0.24, 0.27, -0.04, 0, 0, 0, 0.22));  // right tasset
+    // Curved shoulder pauldrons
+    spine.add(makePart(G.sphereHi, mSteel, 0.32, 0.24, 0.32, -0.37, 0.72, 0));
+    spine.add(makePart(G.sphereHi, mSteel, 0.32, 0.24, 0.32, 0.37, 0.72, 0));
+    spine.add(makePart(G.octa, mGlow, 0.14, 0.18, 0.10, 0, 0.56, 0.24)); // chest spirit gem
   } else {
-    // Layered flared Hanfu / Qing robe + crossed collar + hanging gold waist tassel
-    spine.add(makePart(G.cone, mRobe, 0.88, 0.76, 0.70, 0, 0.32, 0));
-    spine.add(makePart(G.box, mTrim, 0.62, 0.14, 0.54, 0, 0.22, 0));
-    spine.add(makePart(G.box, mGold, 0.14, 0.34, 0.10, 0, 0.08, 0.26));
-    spine.add(makePart(G.box, mTrim, 0.44, 0.24, 0.44, 0, 0.54, 0.04));
+    // Graceful tapered Hanfu / martial robe + flared layered skirt + crossed lapel + jade waist tassel
+    spine.add(makePart(G.torso, mRobe, 0.60, 0.66, 0.40, 0, 0.45, 0));
+    spine.add(makePart(G.skirt, mRobe, 0.66, 0.52, 0.52, 0, -0.16, 0)); // flowing lower tunic skirt
+    spine.add(makePart(G.cyl, mTrim, 0.46, 0.12, 0.38, 0, 0.15, 0)); // sash obi
+    spine.add(makePart(G.capsule, mGold, 0.11, 0.26, 0.08, 0, -0.06, 0.22, -0.12, 0, 0)); // hanging waist tassel
+    // Crossed V-collar lapel & shoulder mantle
+    spine.add(makePart(G.capsule, mTrim, 0.12, 0.30, 0.10, -0.11, 0.62, 0.16, 0, 0, -0.45));
+    spine.add(makePart(G.capsule, mTrim, 0.12, 0.30, 0.10, 0.11, 0.62, 0.16, 0, 0, 0.45));
+    spine.add(makePart(G.sphereHi, mRobe, 0.26, 0.20, 0.26, -0.34, 0.71, 0));
+    spine.add(makePart(G.sphereHi, mRobe, 0.26, 0.20, 0.26, 0.34, 0.71, 0));
   }
 
-  // 3D Back Relic / Floating Golden Bead Halo / Floating Swords / Scroll Pack / Banner!
+  // Sculpted Humanoid Neck
+  spine.add(makePart(G.cyl, mSkin, 0.16, 0.18, 0.16, 0, 0.84, 0));
+
+  // 3D Back Relic / Orbiting Golden Bead Halo / Floating Swords / Scroll Pack / Banner / Flowing Cape!
   const backRelic = new THREE.Group();
-  backRelic.position.set(0, 0.62, -0.32);
+  backRelic.position.set(0, 0.72, -0.26);
   spine.add(backRelic);
   if (app.backRelic === "gold_beads") {
-    // True 3D orbiting golden bead halo ring behind head (just like 白朔 in screenshot!)
-    backRelic.position.set(0, 1.05, -0.26);
-    backRelic.add(makePart(G.torus, mGold, 1.15, 1.15, 0.65, 0, 0, 0));
+    backRelic.position.set(0, 1.18, -0.24);
+    backRelic.add(makePart(G.torus, mGold, 1.10, 1.10, 0.58, 0, 0, 0));
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      backRelic.add(makePart(G.sphere, mGold, 0.24, 0.24, 0.24, Math.cos(a) * 0.60, Math.sin(a) * 0.60, 0));
+      backRelic.add(makePart(G.sphere, mGold, 0.20, 0.20, 0.20, Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0));
     }
   } else if (app.backRelic === "floating_swords") {
-    backRelic.position.set(0, 0.92, -0.30);
+    backRelic.position.set(0, 1.06, -0.28);
     for (let i = -1; i <= 1; i++) {
-      backRelic.add(makePart(G.box, toonMat("#dff4ff", "#7be8ff", 0.45), 0.10, 0.95, 0.06, i * 0.36, 0.12 - Math.abs(i) * 0.12, 0, 0, 0, -i * 0.24));
-      backRelic.add(makePart(G.box, mGold, 0.24, 0.08, 0.08, i * 0.36, -0.26 - Math.abs(i) * 0.12, 0, 0, 0, -i * 0.24));
+      backRelic.add(makePart(G.box, toonMat("#dff4ff", "#7be8ff", 0.45), 0.09, 0.92, 0.05, i * 0.34, 0.10 - Math.abs(i) * 0.12, 0, 0, 0, -i * 0.24));
+      backRelic.add(makePart(G.box, mGold, 0.22, 0.07, 0.07, i * 0.34, -0.26 - Math.abs(i) * 0.12, 0, 0, 0, -i * 0.24));
     }
   } else if (app.backRelic === "scroll_pack") {
-    // Talisman scroll / apothecary wooden pack with yellow talisman paper (like screenshot!)
-    backRelic.add(makePart(G.box, toonMat("#7d4a24"), 0.56, 0.72, 0.34, 0, 0.12, -0.10, 0.12, 0, 0));
-    backRelic.add(makePart(G.box, mGold, 0.42, 0.54, 0.38, 0, 0.14, -0.10, 0.12, 0, 0));
-    backRelic.add(makePart(G.box, toonMat("#d62828"), 0.24, 0.34, 0.40, 0, 0.14, -0.10, 0.12, 0, 0));
+    backRelic.add(makePart(G.capsule, toonMat("#7d4a24"), 0.42, 0.44, 0.26, 0, 0.02, -0.08, 0.10, 0, 0));
+    backRelic.add(makePart(G.cyl, mGold, 0.14, 0.54, 0.14, -0.14, 0.18, -0.14, 0, 0, 0.22));
+    backRelic.add(makePart(G.cyl, mTrim, 0.14, 0.54, 0.14, 0.14, 0.18, -0.14, 0, 0, -0.22));
   } else if (app.backRelic === "war_banner") {
-    backRelic.add(makePart(G.cyl, toonMat("#7d4a24"), 0.06, 1.45, 0.06, -0.22, 0.55, -0.06));
-    backRelic.add(makePart(G.box, mTrim, 0.52, 0.68, 0.06, -0.46, 0.95, -0.06));
-    backRelic.add(makePart(G.box, mGold, 0.22, 0.26, 0.08, -0.46, 0.95, -0.06));
+    backRelic.add(makePart(G.cyl, toonMat("#7d4a24"), 0.055, 1.48, 0.055, -0.20, 0.55, -0.06));
+    backRelic.add(makePart(G.box, mTrim, 0.48, 0.66, 0.04, -0.44, 0.94, -0.06));
+    backRelic.add(makePart(G.octa, mGold, 0.18, 0.24, 0.06, -0.44, 0.94, -0.06));
   } else if (app.backRelic === "jade_ribbon") {
-    backRelic.position.set(0, 0.85, -0.24);
-    backRelic.add(makePart(G.torus, mGlow, 1.25, 0.95, 0.55, 0, 0.10, 0, 0.35, 0, 0));
+    backRelic.position.set(0, 0.96, -0.22);
+    backRelic.add(makePart(G.torus, mGlow, 1.24, 0.96, 0.48, 0, 0.08, 0, 0.35, 0, 0));
   } else if (app.backRelic === "flame_cape") {
-    backRelic.add(makePart(G.box, mRobeDk, 0.76, 0.85, 0.10, 0, -0.10, -0.06, 0.22, 0, 0));
-    backRelic.add(makePart(G.box, mTrim, 0.68, 0.22, 0.12, 0, -0.44, -0.14, 0.22, 0, 0));
+    // Tapered flowing cloak instead of a flat slab
+    backRelic.add(makePart(G.skirt, mRobeDk, 0.66, 1.02, 0.16, 0, -0.34, -0.08, 0.22, 0, 0));
+    backRelic.add(makePart(G.skirt, mTrim, 0.64, 0.20, 0.18, 0, -0.78, -0.18, 0.22, 0, 0));
   } else if (app.backRelic === "fox_tails") {
     for (let i = -1; i <= 1; i++) {
-      backRelic.add(makePart(G.cone, mHair, 0.30, 0.78, 0.30, i * 0.26, -0.10, -0.24, -0.85, 0, -i * 0.35));
+      backRelic.add(makePart(G.cone, mHair, 0.28, 0.82, 0.28, i * 0.24, -0.42, -0.20, -0.88, 0, -i * 0.35));
     }
   }
 
-  // Oversized Cute 2-Head-Tall 3D Chibi Head!
+  // Sculpted Smooth Rounded Anime-Humanoid Head (ZERO boxy cube corners!)
   const head = new THREE.Group();
-  head.position.set(0, 0.72, 0);
+  head.position.set(0, 0.92, 0);
   spine.add(head);
 
-  // Rounded 3D chibi head cube with crisp pixel-art face texture on front (+Z)!
+  // Smooth oval humanoid head + curved front anime face overlay
+  head.add(makePart(G.headSphere, mSkin, 0.54, 0.58, 0.52, 0, 0.28, 0));
   const faceTex = getFaceTexture(skinHex, "#1a1224", app.hasMask, primaryDark, app.hasBeard, hairHex);
-  const faceMat = new THREE.MeshToonMaterial({ map: faceTex, gradientMap: TOON_GRAD });
-  const headMats = [mSkin, mSkin, mHair, mSkin, faceMat, mHair]; // +Z is index 4 (Front face!)
-  const headMesh = new THREE.Mesh(G.box, headMats);
-  headMesh.scale.set(0.76, 0.70, 0.72);
-  headMesh.position.y = 0.36;
-  headMesh.castShadow = true;
-  headMesh.receiveShadow = true;
-  head.add(headMesh);
+  const faceMat = new THREE.MeshToonMaterial({ map: faceTex, gradientMap: TOON_GRAD, transparent: true, alphaTest: 0.08 });
+  const faceMesh = makePart(G.faceCurved, faceMat, 0.548, 0.55, 0.528, 0, 0.26, 0.004);
+  head.add(faceMesh);
 
-  // Sculpted 3D Hair Crown, Side Locks & Flowing Back Hair!
-  head.add(makePart(G.box, mHair, 0.84, 0.28, 0.80, 0, 0.64, -0.02));
-  head.add(makePart(G.box, mHair, 0.84, 0.42, 0.24, 0, 0.44, -0.30));
-  head.add(makePart(G.box, mHair, 0.16, 0.36, 0.24, -0.38, 0.40, 0.22));
-  head.add(makePart(G.box, mHair, 0.16, 0.36, 0.24, 0.38, 0.40, 0.22));
+  // Sculpted Curved 3D Hair Dome, Swept Bangs, Side Locks & Flowing Back Hair / Ponytail!
+  head.add(makePart(G.hairDome, mHair, 0.585, 0.60, 0.575, 0, 0.30, -0.02, -0.14, 0, 0));
+  // Swept front bangs framing forehead
+  head.add(makePart(G.cone, mHair, 0.20, 0.24, 0.14, -0.12, 0.44, 0.24, 0.32, 0, -0.22));
+  head.add(makePart(G.cone, mHair, 0.18, 0.22, 0.14, 0.02, 0.45, 0.26, 0.28, 0, 0.06));
+  head.add(makePart(G.cone, mHair, 0.20, 0.24, 0.14, 0.14, 0.44, 0.23, 0.32, 0, 0.24));
+  // Curved cheek-framing side locks
+  head.add(makePart(G.capsule, mHair, 0.11, 0.24, 0.12, -0.26, 0.20, 0.10, 0.10, 0, -0.12));
+  head.add(makePart(G.capsule, mHair, 0.11, 0.24, 0.12, 0.26, 0.20, 0.10, 0.10, 0, 0.12));
+  // Back hair crown & flowing ponytail/strands
+  head.add(makePart(G.capsule, mHair, 0.42, 0.26, 0.22, 0, 0.22, -0.21, 0.14, 0, 0));
   if (app.longHair) {
-    head.add(makePart(G.box, mHair, 0.78, 0.68, 0.22, 0, 0.06, -0.34, 0.16, 0, 0));
+    head.add(makePart(G.skirt, mHair, 0.48, 0.68, 0.24, 0, -0.14, -0.26, 0.20, 0, 0));
+  } else {
+    // Sleek martial high ponytail
+    head.add(makePart(G.cone, mHair, 0.22, 0.44, 0.22, 0, 0.28, -0.34, -2.55, 0, 0));
   }
 
-  // 12 Iconic Sculpted 3D Eastern Headpieces!
+  // 12 Iconic Sculpted 3D Eastern Headpieces (sized cleanly to the rounded humanoid head!)
   switch (app.headgear) {
-    case "medicine_cap": // Cute colorful apothecary hat (like 阿藥 in screenshot!)
-      head.add(makePart(G.cyl, mTrim, 0.56, 0.38, 0.56, 0, 0.88, 0));
-      head.add(makePart(G.box, mGold, 0.38, 0.20, 0.58, 0, 0.88, 0.04));
+    case "medicine_cap":
+      head.add(makePart(G.cyl, mTrim, 0.44, 0.28, 0.44, 0, 0.68, -0.02));
+      head.add(makePart(G.torus, mGold, 0.44, 0.44, 0.40, 0, 0.62, -0.02, Math.PI / 2, 0, 0));
       break;
     case "qing_official":
-      head.add(makePart(G.cyl, mRobeDk, 1.18, 0.10, 1.18, 0, 0.76, 0));
-      head.add(makePart(G.cone, mRobe, 0.72, 0.34, 0.72, 0, 0.94, 0));
-      head.add(makePart(G.sphere, toonMat("#e63946"), 0.26, 0.14, 0.26, 0, 1.08, 0));
-      head.add(makePart(G.sphere, mGold, 0.14, 0.14, 0.14, 0, 1.16, 0));
+      head.add(makePart(G.cyl, mRobeDk, 0.92, 0.08, 0.92, 0, 0.58, -0.02));
+      head.add(makePart(G.cone, mRobe, 0.56, 0.28, 0.56, 0, 0.72, -0.02));
+      head.add(makePart(G.sphere, toonMat("#e63946"), 0.20, 0.12, 0.20, 0, 0.84, -0.02));
+      head.add(makePart(G.sphere, mGold, 0.11, 0.11, 0.11, 0, 0.90, -0.02));
       break;
     case "bamboo_hat":
-      head.add(makePart(G.cone, mGold, 1.48, 0.36, 1.48, 0, 0.86, 0));
+      head.add(makePart(G.cone, mGold, 1.24, 0.30, 1.24, 0, 0.66, -0.02));
       break;
     case "taoist_crown":
-      head.add(makePart(G.cyl, mGold, 0.34, 0.28, 0.34, 0, 0.90, 0));
-      head.add(makePart(G.cyl, mGold, 0.06, 0.85, 0.06, 0, 0.88, 0, 0, 0, Math.PI / 2));
-      head.add(makePart(G.octa, mGlow, 0.18, 0.18, 0.18, 0, 0.92, 0.18));
+      head.add(makePart(G.cyl, mGold, 0.26, 0.22, 0.26, 0, 0.68, -0.02));
+      head.add(makePart(G.cyl, mGold, 0.045, 0.68, 0.045, 0, 0.68, -0.02, 0, 0, Math.PI / 2));
+      head.add(makePart(G.octa, mGlow, 0.14, 0.14, 0.14, 0, 0.70, 0.14));
       break;
     case "war_helm":
-      head.add(makePart(G.sphere, mSteel, 0.88, 0.56, 0.88, 0, 0.66, 0));
-      head.add(makePart(G.box, mGold, 0.16, 0.44, 0.14, -0.48, 0.88, 0, 0, 0, 0.38));
-      head.add(makePart(G.box, mGold, 0.16, 0.44, 0.14, 0.48, 0.88, 0, 0, 0, -0.38));
-      head.add(makePart(G.cone, toonMat("#e63946"), 0.22, 0.38, 0.22, 0, 1.08, 0));
+      head.add(makePart(G.hairDome, mSteel, 0.64, 0.62, 0.64, 0, 0.34, -0.02));
+      head.add(makePart(G.cone, mGold, 0.12, 0.38, 0.10, -0.34, 0.68, 0.04, 0, 0, 0.38));
+      head.add(makePart(G.cone, mGold, 0.12, 0.38, 0.10, 0.34, 0.68, 0.04, 0, 0, -0.38));
+      head.add(makePart(G.cone, toonMat("#e63946"), 0.18, 0.34, 0.18, 0, 0.80, -0.04));
       break;
     case "twin_buns":
     case "jade_hairpin":
-      head.add(makePart(G.sphere, mHair, 0.34, 0.34, 0.34, -0.44, 0.78, 0));
-      head.add(makePart(G.sphere, mHair, 0.34, 0.34, 0.34, 0.44, 0.78, 0));
-      head.add(makePart(G.box, mTrim, 0.14, 0.14, 0.38, -0.44, 0.70, 0));
-      head.add(makePart(G.box, mTrim, 0.14, 0.14, 0.38, 0.44, 0.70, 0));
-      head.add(makePart(G.cyl, mGold, 0.05, 1.15, 0.05, 0, 0.82, 0, 0, 0, Math.PI / 2));
+      head.add(makePart(G.sphereHi, mHair, 0.26, 0.26, 0.26, -0.32, 0.56, -0.04));
+      head.add(makePart(G.sphereHi, mHair, 0.26, 0.26, 0.26, 0.32, 0.56, -0.04));
+      head.add(makePart(G.torus, mTrim, 0.24, 0.24, 0.28, -0.32, 0.52, -0.04, Math.PI / 2, 0, 0));
+      head.add(makePart(G.torus, mTrim, 0.24, 0.24, 0.28, 0.32, 0.52, -0.04, Math.PI / 2, 0, 0));
+      head.add(makePart(G.cyl, mGold, 0.04, 0.92, 0.04, 0, 0.60, -0.04, 0, 0, Math.PI / 2));
       break;
     case "fox_ears":
     case "wolf_ears":
-      head.add(makePart(G.cone, mHair, 0.26, 0.42, 0.24, -0.28, 0.92, 0.04, 0, 0, 0.22));
-      head.add(makePart(G.cone, mHair, 0.26, 0.42, 0.24, 0.28, 0.92, 0.04, 0, 0, -0.22));
+      head.add(makePart(G.cone, mHair, 0.20, 0.34, 0.18, -0.22, 0.68, 0.04, 0, 0, 0.24));
+      head.add(makePart(G.cone, mHair, 0.20, 0.34, 0.18, 0.22, 0.68, 0.04, 0, 0, -0.24));
       break;
     case "dragon_horns":
-      head.add(makePart(G.cone, mGold, 0.20, 0.56, 0.20, -0.32, 0.96, 0.06, -0.25, 0, 0.38));
-      head.add(makePart(G.cone, mGold, 0.20, 0.56, 0.20, 0.32, 0.96, 0.06, -0.25, 0, -0.38));
+      head.add(makePart(G.cone, mGold, 0.16, 0.48, 0.16, -0.24, 0.72, 0.06, -0.25, 0, 0.40));
+      head.add(makePart(G.cone, mGold, 0.16, 0.48, 0.16, 0.24, 0.72, 0.06, -0.25, 0, -0.40));
       break;
     case "hood":
-      head.add(makePart(G.box, mRobeDk, 0.88, 0.82, 0.84, 0, 0.42, -0.06));
+      head.add(makePart(G.sphereHi, mRobeDk, 0.68, 0.68, 0.68, 0, 0.32, -0.08));
       break;
     default: // headband
-      head.add(makePart(G.box, mTrim, 0.86, 0.14, 0.82, 0, 0.58, 0));
-      head.add(makePart(G.octa, mGold, 0.18, 0.18, 0.12, 0, 0.58, 0.42));
+      head.add(makePart(G.torus, mTrim, 0.58, 0.58, 0.36, 0, 0.44, 0, Math.PI / 2, 0, 0));
+      head.add(makePart(G.octa, mGold, 0.14, 0.14, 0.10, 0, 0.44, 0.29));
       break;
   }
 
-  // Articulated 3D Left & Right Arms + Sculpted 3D Weapon in Right Hand!
-  const armL = new THREE.Group(); armL.position.set(-0.44, 0.56, 0);
-  armL.add(makePart(G.box, mRobe, 0.22, 0.44, 0.22, 0, -0.18, 0));
-  armL.add(makePart(G.sphere, mSkin, 0.20, 0.20, 0.20, 0, -0.40, 0));
+  // Articulated Sculpted Humanoid Arms (Upper Arm + Forearm + Wrist Bracer + Hand) + 3D Weapon!
+  const buildArm = (isRight) => {
+    const arm = new THREE.Group();
+    arm.position.set(isRight ? 0.36 : -0.36, 0.70, 0);
+    if (app.outfitStyle === "armor") {
+      arm.add(makePart(G.capsule, mRobe, 0.15, 0.24, 0.15, 0, -0.16, 0));
+      arm.add(makePart(G.capsule, mSteel, 0.13, 0.22, 0.13, 0, -0.42, 0.05, -0.24, 0, 0));
+    } else {
+      arm.add(makePart(G.capsule, mRobe, 0.15, 0.22, 0.15, 0, -0.14, 0));
+      arm.add(makePart(G.sleeve, mRobe, 0.24, 0.30, 0.24, 0, -0.38, 0.04, -0.22, 0, 0));
+      arm.add(makePart(G.cyl, mTrim, 0.16, 0.06, 0.16, 0, -0.52, 0.08, -0.22, 0, 0));
+    }
+    arm.add(makePart(G.sphere, mSkin, 0.13, 0.13, 0.14, 0, -0.59, 0.10));
+    return arm;
+  };
+  const armL = buildArm(false);
   spine.add(armL);
 
-  const armR = new THREE.Group(); armR.position.set(0.44, 0.56, 0);
-  armR.add(makePart(G.box, mRobe, 0.22, 0.44, 0.22, 0, -0.18, 0));
-  armR.add(makePart(G.sphere, mSkin, 0.20, 0.20, 0.20, 0, -0.40, 0));
+  const armR = buildArm(true);
   const weapon3D = build3DWeapon(app.weapon, primaryHex, trimHex, accentHex);
-  weapon3D.position.set(0, -0.40, 0.14);
+  weapon3D.position.set(0, -0.59, 0.16);
   weapon3D.rotation.x = Math.PI * 0.42; // Held forward ready for action!
   armR.add(weapon3D);
   spine.add(armR);
@@ -489,7 +545,7 @@ export function create3DHeroRig(hero) {
     const a = (i / 3) * Math.PI * 2;
     const orb = new THREE.Mesh(G.octa, mBlueOrb);
     orb.scale.set(0.20, 0.28, 0.20);
-    orb.position.set(Math.cos(a) * 0.78, 0.95, Math.sin(a) * 0.78);
+    orb.position.set(Math.cos(a) * 0.80, 1.15, Math.sin(a) * 0.80);
     blueAura.add(orb);
   }
   buffGroup.add(blueAura);
@@ -506,7 +562,7 @@ export function create3DHeroRig(hero) {
     const a = i * Math.PI;
     const sp = new THREE.Mesh(G.octa, mRedRing);
     sp.scale.set(0.18, 0.26, 0.18);
-    sp.position.set(Math.cos(a) * 0.76, 0.55, Math.sin(a) * 0.76);
+    sp.position.set(Math.cos(a) * 0.78, 0.65, Math.sin(a) * 0.78);
     redAura.add(sp);
   }
   buffGroup.add(redAura);
@@ -524,7 +580,7 @@ export function create3DHeroRig(hero) {
     const a = (i / 4) * Math.PI * 2;
     const gem = new THREE.Mesh(G.octa, i % 2 === 0 ? mBaronGold : mBaronRing);
     gem.scale.set(0.20, 0.30, 0.20);
-    gem.position.set(Math.cos(a) * 0.92, 0.65, Math.sin(a) * 0.92);
+    gem.position.set(Math.cos(a) * 0.94, 0.75, Math.sin(a) * 0.94);
     baronAura.add(gem);
   }
   buffGroup.add(baronAura);
@@ -539,8 +595,8 @@ export function create3DHeroRig(hero) {
   stealthAura.add(sRing);
   buffGroup.add(stealthAura);
 
-  // Subtle scale tuning so 3D chibi heroes read vividly on our Blender 3D Rift & ARAM Skybridge!
-  root.scale.setScalar(0.95);
+  // Tuned heroic scale so taller 3.6-head humanoid heroes read crisply on our Blender 3D Rift & ARAM Skybridge!
+  root.scale.setScalar(0.88);
 
   return {
     kind: "HERO",
@@ -742,8 +798,10 @@ export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
     const bounce = st === 1 ? Math.abs(Math.cos(tSec * 12.5)) * 0.11 : Math.sin(tSec * 3.2 + u.heroId) * 0.03;
 
     rig.hips.position.y = rig.baseHipsY + bounce;
-    rig.legL.rotation.x = walkWave * 0.72;
-    rig.legR.rotation.x = -walkWave * 0.72;
+    if (!rig.mountRig) {
+      rig.legL.rotation.x = walkWave * 0.68;
+      rig.legR.rotation.x = -walkWave * 0.68;
+    }
 
     if (rig.mountRig) {
       const [fl, fr, bl, br] = rig.mountRig.legs;
@@ -759,7 +817,7 @@ export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
     if (rig.backRelicType === "gold_beads") {
       rig.backRelic.rotation.z = tSec * 1.4;
     } else if (rig.backRelicType === "floating_swords") {
-      rig.backRelic.position.y = 0.92 + Math.sin(tSec * 3.5) * 0.09;
+      rig.backRelic.position.y = 1.06 + Math.sin(tSec * 3.5) * 0.09;
     }
 
     // Live 3D Buff Auras (Blue Buff / Red Buff / Baron Buff)

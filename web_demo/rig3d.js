@@ -71,8 +71,9 @@ function makePart(geo, mat, sx = 1, sy = 1, sz = 1, px = 0, py = 0, pz = 0, rx =
   m.scale.set(sx, sy, sz);
   m.position.set(px, py, pz);
   m.rotation.set(rx, ry, rz);
-  m.castShadow = true;
-  m.receiveShadow = true;
+  // Crisp ground shadow discs are rendered per unit; skipping shadow-map passes on 300+ rig sub-meshes boosts mobile FPS massively!
+  m.castShadow = false;
+  m.receiveShadow = false;
   return m;
 }
 
@@ -847,25 +848,28 @@ export function animate3DRig(rig, u, tSec, cameraYawRad = 0) {
   }
 }
 
+const STEALTH_MAT_CACHE = new WeakMap();
+function getStealthMaterial(origMat) {
+  let sm = STEALTH_MAT_CACHE.get(origMat);
+  if (!sm) {
+    sm = origMat.clone();
+    sm.transparent = true;
+    sm.opacity = 0.44;
+    sm.depthWrite = false;
+    STEALTH_MAT_CACHE.set(origMat, sm);
+  }
+  return sm;
+}
+
 export function setRigStealth(rig, isStealth) {
   if (!rig || rig.kind !== "HERO") return;
   const flag = !!isStealth;
   if (rig._isStealth === flag) return;
   rig._isStealth = flag;
-  if (!rig._clonedMats) {
-    rig._clonedMats = true;
-    rig.bodyPivot.traverse((obj) => {
-      if (obj.isMesh && obj.material) {
-        obj.material = obj.material.clone();
-      }
-    });
-  }
   rig.bodyPivot.traverse((obj) => {
     if (obj.isMesh && obj.material) {
-      obj.material.transparent = flag;
-      obj.material.opacity = flag ? 0.44 : 1.0;
-      obj.material.depthWrite = !flag;
-      obj.material.needsUpdate = true;
+      if (!obj._origMat) obj._origMat = obj.material;
+      obj.material = flag ? getStealthMaterial(obj._origMat) : obj._origMat;
     }
   });
 }

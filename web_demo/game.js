@@ -445,6 +445,10 @@ import { getItemIconDataURL } from "./itemIcons.js";
   let match = null;
   let rafId = null;
   let lastTs = 0;
+  let hudTickAccum = 0;
+  let miniTickAccum = 0;
+  let canBuyTickAccum = 0;
+  let cachedCanBuy = false;
 
   const keysDown = new Set();
   const mouse = { x: 0, y: 0 };
@@ -1152,7 +1156,9 @@ import { getItemIconDataURL } from "./itemIcons.js";
     renderer3d.resize(window.innerWidth, window.innerHeight);
     renderer3d.loadMatchArena(match);
     selectedShopItemId = null;
-    renderShop();
+    hudTickAccum = 99;
+    miniTickAccum = 99;
+    canBuyTickAccum = 99;
     showBanner(selectedMode === "ARAM" ? "🌉 仙境天橋 ARAM 開戰！" : "⚔️ 五行峽谷開戰！全軍出擊！");
 
     lastTs = performance.now();
@@ -1236,8 +1242,10 @@ import { getItemIconDataURL } from "./itemIcons.js";
   }
 
   function updateAI(h, dt) {
+    h.aiShopCd = (h.aiShopCd || 0) - dt;
     const shopR = 420 * (match.cfg.worldScale || 1);
-    if (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR) {
+    if (h.aiShopCd <= 0 && (!h.alive || Math.hypot(h.x - h.spawnX, h.y - h.spawnY) < shopR)) {
+      h.aiShopCd = 0.9 + Math.random() * 0.4;
       if (h.lane === "JUNGLE" && h.items.length === 0 && h.gold >= 450) {
         buyItem(h, "hunter_knife");
       } else {
@@ -1975,8 +1983,18 @@ import { getItemIconDataURL } from "./itemIcons.js";
         ctx.fillStyle = "rgba(6, 78, 59, 0.88)";
         ctx.strokeStyle = "#34d399";
         ctx.lineWidth = 1.2;
+        const bx = p.x - 36, by = p.y - 42, bw = 72, bh = 15, br = 7;
         ctx.beginPath();
-        ctx.roundRect(p.x - 36, p.y - 42, 72, 15, 7);
+        ctx.moveTo(bx + br, by);
+        ctx.lineTo(bx + bw - br, by);
+        ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+        ctx.lineTo(bx + bw, by + bh - br);
+        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - br, by + bh);
+        ctx.lineTo(bx + br, by + bh);
+        ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - br);
+        ctx.lineTo(bx, by + br);
+        ctx.quadraticCurveTo(bx, by, bx + br, by);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = "#a7f3d0";
@@ -2013,12 +2031,15 @@ import { getItemIconDataURL } from "./itemIcons.js";
     });
   }
 
-  function render() {
+  function render(dt = 0.016) {
+    hudTickAccum += dt;
+    miniTickAccum += dt;
+    canBuyTickAccum += dt;
     if (renderer3d && renderer3d.ready && !renderer3d.failed) {
       renderer3d.render(match);
       render3DHudOverlay();
-      renderMinimap();
-      updateHud();
+      if (miniTickAccum >= 0.09) { miniTickAccum = 0; renderMinimap(); }
+      if (hudTickAccum >= 0.08) { hudTickAccum = 0; updateHud(); }
       return;
     }
 
@@ -2325,14 +2346,17 @@ import { getItemIconDataURL } from "./itemIcons.js";
     if (mMpF) mMpF.style.width = mpPct;
     const mQuickBuy = document.getElementById("mobile-quick-buy");
     if (mQuickBuy) {
-      const shopR = 420 * (match.cfg.worldScale || 1);
-      const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
-      const canBuy = atBase && ITEMS.some((it) => {
-        const plan = getCraftingPlan(p, it.id);
-        return plan && plan.canFit && plan.effectiveCost <= p.gold;
-      });
-      mQuickBuy.classList.toggle("ready", canBuy);
-      mQuickBuy.textContent = canBuy ? `🛒 可買! ${Math.round(p.gold)}G` : `🛒 ${Math.round(p.gold)}G`;
+      if (canBuyTickAccum >= 0.4) {
+        canBuyTickAccum = 0;
+        const shopR = 420 * (match.cfg.worldScale || 1);
+        const atBase = !p.alive || Math.hypot(p.x - p.spawnX, p.y - p.spawnY) < shopR;
+        cachedCanBuy = atBase && ITEMS.some((it) => {
+          const plan = getCraftingPlan(p, it.id);
+          return plan && plan.canFit && plan.effectiveCost <= p.gold;
+        });
+      }
+      mQuickBuy.classList.toggle("ready", cachedCanBuy);
+      mQuickBuy.textContent = cachedCanBuy ? `🛒 可買! ${Math.round(p.gold)}G` : `🛒 ${Math.round(p.gold)}G`;
     }
 
     // 6-slot Item icons (PC Console) — cached pixel-art icons with zero per-frame DOM churn
@@ -2390,11 +2414,16 @@ import { getItemIconDataURL } from "./itemIcons.js";
   }
 
   function loop(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-    update(dt);
-    render();
+    if (!match) return;
     rafId = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    try {
+      update(dt);
+      render(dt);
+    } catch (err) {
+      console.error("[WuXingLoop] Recovered from frame error:", err);
+    }
   }
 
   // ==================== HERO SKILL / STATS / EQUIP INFO MODAL ====================

@@ -125,6 +125,9 @@ export class WuXing3DRenderer {
     this.camDist = 18.8;     // Authentic LoL tactical field-of-view over the enlarged 100m 3D arena!
     this.qualityPreset = 0;  // 0 = 精細像素 (fine crisp), 1 = 復古像素 (retro), 2 = 高畫質 3D (native HD + 1px toon outline)
 
+    const isMobileGpu = window.innerWidth <= 1024 || ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+    this.isMobileGpu = isMobileGpu;
+
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
@@ -132,10 +135,10 @@ export class WuXing3DRenderer {
         alpha: false,
         powerPreference: "high-performance",
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.5 : 2));
       this.renderer.setSize(window.innerWidth, window.innerHeight, false);
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = isMobileGpu ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.06;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -159,8 +162,9 @@ export class WuXing3DRenderer {
 
     this.sunLight = new THREE.DirectionalLight(0xffecc9, 2.35);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    const smSize = isMobileGpu ? 512 : 1024;
+    this.sunLight.shadow.mapSize.width = smSize;
+    this.sunLight.shadow.mapSize.height = smSize;
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 85;
     const sc = 24;
@@ -207,7 +211,10 @@ export class WuXing3DRenderer {
 
     this.loader = new GLTFLoader();
     this.glbCache = new Map();
+    this.preparedMaps = new Map();
     this.aoeTexCache = new Map();
+    this.vfxMatCache = new Map();
+    this.aoeMatCache = new Map();
     this.towerMeshes = new Map();
     this.unitRigs = new Map();
     this.animatedRiver = null;
@@ -325,25 +332,60 @@ export class WuXing3DRenderer {
     geo.attributes.position.needsUpdate = true;
   }
 
+  _getVfxMat(col, op = 0.9, additive = true, dbl = true) {
+    const cHex = typeof col === "number" ? col : (col instanceof THREE.Color ? col.getHex() : new THREE.Color(col).getHex());
+    const qOp = Math.max(0, Math.min(12, Math.round(op * 12)));
+    const key = `${cHex}_${qOp}_${additive ? 1 : 0}_${dbl ? 1 : 0}`;
+    let mat = this.vfxMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color: cHex,
+        transparent: true,
+        opacity: qOp / 12,
+        side: dbl ? THREE.DoubleSide : THREE.FrontSide,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        depthWrite: false,
+      });
+      this.vfxMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  _getAoeMat(hexStr, op = 0.92) {
+    const qOp = Math.max(1, Math.min(10, Math.round(op * 10)));
+    const key = `${hexStr}_${qOp}`;
+    let mat = this.aoeMatCache.get(key);
+    if (!mat) {
+      const gridTex = this._getPixelAoETexture(hexStr);
+      mat = new THREE.MeshBasicMaterial({
+        map: gridTex,
+        transparent: true,
+        opacity: qOp / 10,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      this.aoeMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
   _rebuildRenderTargets(w, h) {
     if (this.rtScene) { this.rtScene.depthTexture?.dispose(); this.rtScene.dispose(); }
     if (this.rtUnit) { this.rtUnit.depthTexture?.dispose(); this.rtUnit.dispose(); }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.isMobileGpu ? 1.5 : 2);
     const aspect = w / Math.max(1, h);
     let lowW, lowH;
     if (this.qualityPreset === 2) {
-      // Native HD + crisp 1px toon outlines
       lowW = Math.max(320, Math.round(w * dpr));
       lowH = Math.max(180, Math.round(h * dpr));
     } else if (this.qualityPreset === 1) {
-      // Classic retro pixel density (~440px height/width balanced)
-      const targetLong = 460;
+      const targetLong = 440;
       lowW = aspect >= 1 ? targetLong : Math.round(targetLong * aspect);
       lowH = aspect >= 1 ? Math.round(targetLong / aspect) : targetLong;
     } else {
-      // Fine crisp pixel-art default (~740px long edge — razor-sharp, zero chunky Lego blocks!)
-      const targetLong = 740;
+      // Crisp fine pixel-art default (600px on mobile GPUs for silky 60fps, 740px on desktop!)
+      const targetLong = this.isMobileGpu ? 600 : 740;
       lowW = aspect >= 1 ? targetLong : Math.round(targetLong * aspect);
       lowH = aspect >= 1 ? Math.round(targetLong / aspect) : targetLong;
     }
@@ -504,6 +546,7 @@ export class WuXing3DRenderer {
     this.animatedMist = null;
     this._initAmbientMotes();
 
+    const loadToken = (this._loadToken = (this._loadToken || 0) + 1);
     const mapUrl =
       this.mode === "ARAM"
         ? "godot_project/assets/models/map_aram_bridge.glb"
@@ -517,35 +560,47 @@ export class WuXing3DRenderer {
         this._loadGlb("godot_project/assets/models/nexus_blue.glb"),
         this._loadGlb("godot_project/assets/models/nexus_red.glb"),
       ]);
+      if (this._loadToken !== loadToken) return;
 
-      const mapRoot = mapProto.clone(true);
-      mapRoot.scale.setScalar(this.worldScale);
-      mapRoot.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = !obj.name.includes("Terrain") && !obj.name.includes("River_Water") && !obj.name.includes("Chasm_Mist");
-          obj.receiveShadow = true;
-          if (obj.material) {
-            const hasVC = Boolean(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color);
-            if (hasVC && !obj.material.vertexColors) {
-              obj.material = obj.material.clone();
-              obj.material.vertexColors = true;
-              obj.material.needsUpdate = true;
+      let prep = this.preparedMaps.get(mapUrl);
+      if (!prep) {
+        const mapRoot = mapProto;
+        let riverObj = null;
+        const spires = [];
+        let mistObj = null;
+        mapRoot.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = !this.isMobileGpu && !obj.name.includes("Terrain") && !obj.name.includes("River_Water") && !obj.name.includes("Chasm_Mist");
+            obj.receiveShadow = true;
+            if (obj.material) {
+              const hasVC = Boolean(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.color);
+              if (hasVC && !obj.material.vertexColors) {
+                obj.material = obj.material.clone();
+                obj.material.vertexColors = true;
+                obj.material.needsUpdate = true;
+              }
+              if (obj.name.includes("Bush") && !obj.name.includes("_bed")) {
+                obj.material = obj.material.clone();
+                obj.material.side = THREE.DoubleSide;
+                if (!hasVC) obj.material.color.setHex(0x287634);
+                obj.material.needsUpdate = true;
+              }
             }
-            if (obj.name.includes("Bush") && !obj.name.includes("_bed")) {
-              obj.material = obj.material.clone();
-              obj.material.side = THREE.DoubleSide;
-              if (!hasVC) obj.material.color.setHex(0x287634);
-              obj.material.needsUpdate = true;
+            if (obj.name === "River_Water") riverObj = obj;
+            if (obj.name.startsWith("FloatingSpire_")) {
+              spires.push({ obj, baseY: obj.position.y, phase: spires.length * 1.1 });
             }
+            if (obj.name === "ARAM_Chasm_Mist") mistObj = obj;
           }
-          if (obj.name === "River_Water") this.animatedRiver = obj;
-          if (obj.name.startsWith("FloatingSpire_")) {
-            this.animatedSpires.push({ obj, baseY: obj.position.y, phase: this.animatedSpires.length * 1.1 });
-          }
-          if (obj.name === "ARAM_Chasm_Mist") this.animatedMist = obj;
-        }
-      });
-      this.mapGroup.add(mapRoot);
+        });
+        prep = { mapRoot, riverObj, spires, mistObj };
+        this.preparedMaps.set(mapUrl, prep);
+      }
+      prep.mapRoot.scale.setScalar(this.worldScale);
+      this.animatedRiver = prep.riverObj;
+      this.animatedSpires = prep.spires;
+      this.animatedMist = prep.mistObj;
+      this.mapGroup.add(prep.mapRoot);
 
       match.towers.forEach((t) => {
         const proto = t.nexus ? (t.team === 0 ? nbProto : nrProto) : (t.team === 0 ? tbProto : trProto);
@@ -612,14 +667,7 @@ export class WuXing3DRenderer {
     const a = Math.max(0, 1 - Math.pow(prog, 1.65));
     const fac = z.faction || "metal_snowblade";
     const baseCol = new THREE.Color(z.col || "#7be3ff");
-    const mkMat = (col, op, dbl = true) => {
-      const m = new THREE.MeshBasicMaterial({
-        color: col, transparent: true, opacity: Math.max(0, Math.min(1, op)),
-        side: dbl ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.AdditiveBlending, depthWrite: false,
-      });
-      m._ephemeral = true;
-      return m;
-    };
+    const mkMat = (col, op, dbl = true) => this._getVfxMat(col, op, true, dbl);
 
     // Universal dramatic ground seal + expanding shockwave
     const outerRing = new THREE.Mesh(this.geoRing, mkMat(baseCol, a * 0.9));
@@ -796,7 +844,6 @@ export class WuXing3DRenderer {
   _syncVfx(match) {
     for (const m of this.vfxMeshes) {
       this.vfxGroup.remove(m);
-      if (m.material && m.material._ephemeral) m.material.dispose();
     }
     this.vfxMeshes.length = 0;
 
@@ -810,31 +857,23 @@ export class WuXing3DRenderer {
 
     match.clickPings.forEach((p) => {
       const t = p.age / 0.45;
-      const mat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: Math.max(0, 1 - t), side: THREE.DoubleSide, depthWrite: false });
-      mat._ephemeral = true;
-      const m = new THREE.Mesh(this.geoRing, mat);
+      const m = new THREE.Mesh(this.geoRing, this._getVfxMat(0x4ade80, Math.max(0, 1 - t), false, true));
       m.rotation.x = -Math.PI / 2;
       m.position.copy(this.g2w(p.x, p.y, groundY));
       m.scale.setScalar(0.28 + t * 0.65);
       addVfx(m);
     });
 
-    // 0. Nearby Brush Stealth Perimeter Rings (lights up bright emerald when player hides inside!)
+    // 0. Nearby Brush Stealth Perimeter Rings
     if (match.cfg && match.cfg.brushes && match.player) {
       match.cfg.brushes.forEach((b) => {
         const dP = Math.hypot(b.x - match.player.x, b.y - match.player.y);
         if (dP > 1350) return;
         const inside = match.player.inBrush === b.id;
-        const mat = new THREE.MeshBasicMaterial({
-          color: inside ? 0x34d399 : 0x22c55e,
-          transparent: true,
-          opacity: inside ? (0.48 + Math.sin(tSec * 5) * 0.12) : 0.22,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        mat._ephemeral = true;
-        const ring = new THREE.Mesh(this.geoRing, mat);
+        const ring = new THREE.Mesh(
+          this.geoRing,
+          this._getVfxMat(inside ? 0x34d399 : 0x22c55e, inside ? (0.48 + Math.sin(tSec * 5) * 0.12) : 0.22, true, true)
+        );
         ring.rotation.x = -Math.PI / 2;
         ring.position.copy(this.g2w(b.x, b.y, groundY + 0.04));
         ring.scale.setScalar(b.r / 100.0);
@@ -842,37 +881,31 @@ export class WuXing3DRenderer {
       });
     }
 
-    // 1. Hero Recall Portal Rings + Rising Teleport Light Pillar!
+    // 1. Hero Recall Portal Rings + Rising Teleport Light Pillar
     match.heroes.forEach((h) => {
       if (!h.alive || !h.recalling) return;
       if (h.team !== match.player.team && h.hiddenFromEnemy) return;
       const pos = this.g2w(h.x, h.y, groundY);
       const prog = Math.min(1, Math.max(0, (4 - (h.recallTimer || 0)) / 4));
-      const mOuter = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      mOuter._ephemeral = true;
-      const r1 = new THREE.Mesh(this.geoRing, mOuter);
+      const r1 = new THREE.Mesh(this.geoRing, this._getVfxMat(0x38bdf8, 0.85, true, true));
       r1.rotation.set(-Math.PI / 2, 0, tSec * 3.2);
       r1.position.set(pos.x, groundY + 0.06, pos.z);
       r1.scale.setScalar(1.05 - prog * 0.25);
       addVfx(r1);
 
-      const mStar = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.78, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      mStar._ephemeral = true;
-      const r2 = new THREE.Mesh(this.geoStarRing, mStar);
+      const r2 = new THREE.Mesh(this.geoStarRing, this._getVfxMat(0xbae6fd, 0.78, true, true));
       r2.rotation.set(-Math.PI / 2, 0, -tSec * 2.4);
       r2.position.set(pos.x, groundY + 0.14, pos.z);
       r2.scale.setScalar(0.82 + Math.sin(tSec * 8) * 0.06);
       addVfx(r2);
 
-      const mPil = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24 + prog * 0.25, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      mPil._ephemeral = true;
-      const pil = new THREE.Mesh(this.geoPillar, mPil);
+      const pil = new THREE.Mesh(this.geoPillar, this._getVfxMat(0x38bdf8, 0.24 + prog * 0.25, true, true));
       pil.position.set(pos.x, groundY + 1.85, pos.z);
       pil.scale.set(0.68, 3.7, 0.68);
       addVfx(pil);
     });
 
-    // 2. Skill Zones (Crescent Slashes, Jagged Smite Lightning, Level-Up Pillars, Blast Detonations!)
+    // 2. Skill Zones (Crescent Slashes, Jagged Smite Lightning, Level-Up Pillars, Ultimates, Blast Detonations)
     match.zones.forEach((z) => {
       const r3 = Math.max(0.45, (z.r || 90) / 100.0);
       const pos = this.g2w(z.x, z.y, groundY);
@@ -881,14 +914,11 @@ export class WuXing3DRenderer {
       const prog = Math.min(1, z.age / dur);
 
       if (z.kind === "SLASH") {
-        // True curved 3D glowing crescent blade-arc sweeping across z.ang!
         const a = Math.max(0, 1 - prog);
         const ang = -(z.ang || 0) + (-0.32 + prog * 0.68);
         const rad = r3 * (0.82 + prog * 0.34);
 
-        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(hexStr), transparent: true, opacity: a * 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        mat._ephemeral = true;
-        const arc = new THREE.Mesh(this.geoCrescent, mat);
+        const arc = new THREE.Mesh(this.geoCrescent, this._getVfxMat(hexStr, a * 0.92, true, true));
         arc.rotation.order = "YXZ";
         arc.rotation.x = -Math.PI / 2;
         arc.rotation.z = ang;
@@ -896,9 +926,7 @@ export class WuXing3DRenderer {
         arc.scale.setScalar(rad);
         addVfx(arc);
 
-        const matIn = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: a * 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        matIn._ephemeral = true;
-        const arcIn = new THREE.Mesh(this.geoCrescentInner, matIn);
+        const arcIn = new THREE.Mesh(this.geoCrescentInner, this._getVfxMat(0xffffff, a * 0.95, true, true));
         arcIn.rotation.order = "YXZ";
         arcIn.rotation.x = -Math.PI / 2;
         arcIn.rotation.z = ang;
@@ -906,7 +934,6 @@ export class WuXing3DRenderer {
         arcIn.scale.setScalar(rad * 1.03);
         addVfx(arcIn);
       } else if (z.kind === "LIGHTNING") {
-        // 3-segment jagged golden Smite lightning bolt + expanding ground shockwave ring!
         const a = Math.max(0, 1 - prog);
         const pts = [
           new THREE.Vector3(pos.x + 0.18, groundY + 5.2, pos.z - 0.12),
@@ -914,45 +941,36 @@ export class WuXing3DRenderer {
           new THREE.Vector3(pos.x + 0.26, groundY + 1.6, pos.z - 0.18),
           new THREE.Vector3(pos.x, groundY + 0.08, pos.z),
         ];
+        const mOut = this._getVfxMat(0xfde047, a * 0.95, true, false);
+        const mCore = this._getVfxMat(0xffffff, a, true, false);
         for (let i = 0; i < pts.length - 1; i++) {
           const diff = new THREE.Vector3().subVectors(pts[i + 1], pts[i]);
           const len = diff.length();
-          const mOut = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: a * 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-          mOut._ephemeral = true;
           const seg = new THREE.Mesh(this.geoBeam, mOut);
           seg.position.copy(pts[i]).addScaledVector(diff, 0.5);
           seg.scale.set(2.4, len, 2.4);
           seg.quaternion.setFromUnitVectors(upVec, diff.clone().normalize());
           addVfx(seg);
 
-          const mCore = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: a, blending: THREE.AdditiveBlending, depthWrite: false });
-          mCore._ephemeral = true;
           const core = new THREE.Mesh(this.geoBeam, mCore);
           core.position.copy(seg.position);
           core.scale.set(0.95, len, 0.95);
           core.quaternion.copy(seg.quaternion);
           addVfx(core);
         }
-        const mShock = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: a * 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        mShock._ephemeral = true;
-        const shock = new THREE.Mesh(this.geoRing, mShock);
+        const shock = new THREE.Mesh(this.geoRing, this._getVfxMat(0xfef08a, a * 0.9, true, true));
         shock.rotation.x = -Math.PI / 2;
         shock.position.set(pos.x, groundY + 0.10, pos.z);
         shock.scale.setScalar(0.35 + prog * 1.45);
         addVfx(shock);
       } else if (z.kind === "LEVELUP") {
-        // Radiant golden Level-Up light pillar + rotating hexagonal rune ring!
         const a = Math.max(0, 1 - prog);
-        const mPil = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: a * 0.45, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        mPil._ephemeral = true;
-        const pil = new THREE.Mesh(this.geoPillar, mPil);
+        const pil = new THREE.Mesh(this.geoPillar, this._getVfxMat(0xfacc15, a * 0.45, true, true));
         pil.position.set(pos.x, groundY + 2.2, pos.z);
         pil.scale.set(0.85 * (1 - prog * 0.35), 4.4, 0.85 * (1 - prog * 0.35));
         addVfx(pil);
 
-        const mRun = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: a * 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        mRun._ephemeral = true;
-        const run = new THREE.Mesh(this.geoStarRing, mRun);
+        const run = new THREE.Mesh(this.geoStarRing, this._getVfxMat(0xfef08a, a * 0.95, true, true));
         run.rotation.set(-Math.PI / 2, 0, prog * 5.0);
         run.position.set(pos.x, groundY + 0.12 + prog * 1.6, pos.z);
         run.scale.setScalar(0.75 + prog * 0.95);
@@ -960,28 +978,20 @@ export class WuXing3DRenderer {
       } else if (z.kind === "ULT_SPEC") {
         this._renderUltSpec(z, pos, r3, prog, groundY, addVfx);
       } else {
-        const gridTex = this._getPixelAoETexture(hexStr);
-        const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
-        mat._ephemeral = true;
-        const disc = new THREE.Mesh(this.geoPlane, mat);
+        const disc = new THREE.Mesh(this.geoPlane, this._getAoeMat(hexStr, 0.9));
         disc.rotation.x = -Math.PI / 2;
         disc.position.copy(pos);
         disc.scale.set(r3 * 2, r3 * 2, 1);
         addVfx(disc);
 
-        // Rising energy detonation pillar & shockwave when BLAST explodes!
         if (z.kind === "BLAST" && (z.done || prog >= 0.85)) {
           const detA = Math.max(0, 1 - Math.max(0, (z.age - dur) / 0.25));
-          const mPil = new THREE.MeshBasicMaterial({ color: new THREE.Color(hexStr), transparent: true, opacity: detA * 0.48, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-          mPil._ephemeral = true;
-          const pil = new THREE.Mesh(this.geoPillar, mPil);
+          const pil = new THREE.Mesh(this.geoPillar, this._getVfxMat(hexStr, detA * 0.48, true, true));
           pil.position.set(pos.x, groundY + 1.65, pos.z);
           pil.scale.set(r3 * 0.72, 3.3, r3 * 0.72);
           addVfx(pil);
 
-          const mRing = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: detA * 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-          mRing._ephemeral = true;
-          const ring = new THREE.Mesh(this.geoRing, mRing);
+          const ring = new THREE.Mesh(this.geoRing, this._getVfxMat(0xffffff, detA * 0.85, true, true));
           ring.rotation.x = -Math.PI / 2;
           ring.position.set(pos.x, groundY + 0.14, pos.z);
           ring.scale.setScalar(r3 * (0.9 + (1 - detA) * 0.45));
@@ -990,15 +1000,12 @@ export class WuXing3DRenderer {
       }
     });
 
-    // 3. Turret Range Ring, Crystal Charge Glow & Dual-Core Laser Beam!
+    // 3. Turret Range Ring, Crystal Charge Glow & Dual-Core Laser Beam
     match.towers.forEach((t) => {
       if (!t.alive) return;
       if (!t.nexus && t.team !== match.player.team && Math.hypot(t.x - match.player.x, t.y - match.player.y) < 620) {
         const danger = t.target === match.player;
-        const gridTex = this._getPixelAoETexture(danger ? "#ef4444" : "#fb923c");
-        const mat = new THREE.MeshBasicMaterial({ map: gridTex, transparent: true, opacity: danger ? 0.85 : 0.45, side: THREE.DoubleSide, depthWrite: false });
-        mat._ephemeral = true;
-        const ring = new THREE.Mesh(this.geoPlane, mat);
+        const ring = new THREE.Mesh(this.geoPlane, this._getAoeMat(danger ? "#ef4444" : "#fb923c", danger ? 0.85 : 0.45));
         ring.rotation.x = -Math.PI / 2;
         ring.position.copy(this.g2w(t.x, t.y, groundY));
         ring.scale.set(8.6, 8.6, 1);
@@ -1012,26 +1019,19 @@ export class WuXing3DRenderer {
         const heroLock = t.target.kind === "HERO";
         const beamCol = heroLock ? 0xff3b5c : (t.team === 0 ? 0x38bdf8 : 0xf87171);
 
-        // Pulsing turret crystal charge sphere!
         const pulse = 0.34 + Math.sin(tSec * 14) * 0.08 + (heroLock ? 0.10 : 0);
-        const mChg = new THREE.MeshBasicMaterial({ color: beamCol, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-        mChg._ephemeral = true;
-        const chg = new THREE.Mesh(this.geoSphere, mChg);
+        const chg = new THREE.Mesh(this.geoSphere, this._getVfxMat(beamCol, 0.9, true, false));
         chg.position.copy(start);
         chg.scale.setScalar(pulse);
         addVfx(chg);
 
-        const mOut = new THREE.MeshBasicMaterial({ color: beamCol, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-        mOut._ephemeral = true;
-        const beam = new THREE.Mesh(this.geoBeam, mOut);
+        const beam = new THREE.Mesh(this.geoBeam, this._getVfxMat(beamCol, 0.85, true, false));
         beam.position.copy(start).addScaledVector(diff, 0.5);
         beam.scale.set(heroLock ? 1.55 : 1.15, len, heroLock ? 1.55 : 1.15);
         beam.quaternion.setFromUnitVectors(upVec, diff.clone().normalize());
         addVfx(beam);
 
-        const mCore = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
-        mCore._ephemeral = true;
-        const core = new THREE.Mesh(this.geoBeam, mCore);
+        const core = new THREE.Mesh(this.geoBeam, this._getVfxMat(0xffffff, 0.92, true, false));
         core.position.copy(beam.position);
         core.scale.set(0.45, len, 0.45);
         core.quaternion.copy(beam.quaternion);
@@ -1039,34 +1039,29 @@ export class WuXing3DRenderer {
       }
     });
 
-    // 4. Dual-Core Glowing Projectiles + Tapered Multi-Orb Motion Trails!
+    // 4. Dual-Core Glowing Projectiles + Tapered Multi-Orb Motion Trails
+    const trailDiv = this.isMobileGpu ? 2 : 4;
     match.projectiles.forEach((p) => {
       const pos = this.g2w(p.x, p.y, groundY + 0.82);
       const rad = Math.min(0.38, Math.max(0.17, (p.r || 14) / 108.0));
-      const pCol = new THREE.Color(p.col || "#60a5fa");
+      const pHex = p.col || "#60a5fa";
 
-      const matOut = new THREE.MeshBasicMaterial({ color: pCol, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false });
-      matOut._ephemeral = true;
-      const orb = new THREE.Mesh(this.geoSphere, matOut);
+      const orb = new THREE.Mesh(this.geoSphere, this._getVfxMat(pHex, 0.82, true, false));
       orb.position.copy(pos);
       orb.scale.setScalar(rad * 1.28);
       addVfx(orb);
 
-      const matCore = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false });
-      matCore._ephemeral = true;
-      const core = new THREE.Mesh(this.geoSphere, matCore);
+      const core = new THREE.Mesh(this.geoSphere, this._getVfxMat(0xffffff, 0.98, true, false));
       core.position.copy(pos);
       core.scale.setScalar(rad * 0.56);
       addVfx(core);
 
       if (p.trail && p.trail.length > 1) {
-        const step = Math.max(1, Math.floor(p.trail.length / 4));
+        const step = Math.max(1, Math.floor(p.trail.length / trailDiv));
         for (let i = 0; i < p.trail.length - 1; i += step) {
           const tp = p.trail[i];
           const ratio = (i + 1) / p.trail.length;
-          const mTr = new THREE.MeshBasicMaterial({ color: pCol, transparent: true, opacity: ratio * 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-          mTr._ephemeral = true;
-          const tr = new THREE.Mesh(this.geoSphere, mTr);
+          const tr = new THREE.Mesh(this.geoSphere, this._getVfxMat(pHex, ratio * 0.55, true, false));
           tr.position.copy(this.g2w(tp.x, tp.y, groundY + 0.82));
           tr.scale.setScalar(rad * (0.28 + ratio * 0.65));
           addVfx(tr);
@@ -1074,17 +1069,19 @@ export class WuXing3DRenderer {
       }
     });
 
-    // 5. Additive Spark / Impact Particles
-    match.particles.forEach((pt) => {
+    // 5. Additive Spark / Impact Particles (capped for mobile 60fps smoothness!)
+    const maxPts = this.isMobileGpu ? 32 : 64;
+    const pts = match.particles;
+    const pStart = Math.max(0, pts.length - maxPts);
+    for (let i = pStart; i < pts.length; i++) {
+      const pt = pts[i];
       const a = Math.max(0, 1 - pt.age / pt.dur);
       const pos = this.g2w(pt.x, pt.y, groundY + 0.65 + (1 - a) * 0.95);
-      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(pt.col || "#fde047"), transparent: true, opacity: a, blending: THREE.AdditiveBlending, depthWrite: false });
-      mat._ephemeral = true;
-      const sp = new THREE.Mesh(this.geoSphere, mat);
+      const sp = new THREE.Mesh(this.geoSphere, this._getVfxMat(pt.col || "#fde047", a, true, false));
       sp.position.copy(pos);
       sp.scale.setScalar(Math.max(0.06, (pt.r / 36.0) * a));
       addVfx(sp);
-    });
+    }
   }
 
   render(match) {
